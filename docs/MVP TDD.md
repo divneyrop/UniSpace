@@ -1,0 +1,1912 @@
+# UniSpace --- MVP Technical Design Document
+
+> **Project:** UniSpace\
+> **Document:** MVP Technical Design Document (TDD)\
+> **Version:** 1.0\
+> **Status:** Initial technical baseline --- review before
+> implementation\
+> **Product type:** Multi-tenant SaaS web application\
+> **Initial rollout:** One university, with architecture designed to
+> support multiple institutions\
+> **Primary stack:** Django + Django REST Framework, React + Vite,
+> PostgreSQL
+
+------------------------------------------------------------------------
+
+## 1. Purpose and how to use this document
+
+This document translates the UniSpace product description, SRS v1.0, and
+MVP scope into an implementation-oriented technical blueprint. It
+establishes component boundaries, data ownership, security expectations,
+core workflows, API conventions, testing requirements, and a build
+sequence.
+
+It is a design baseline, not evidence that any feature has already been
+implemented.
+
+### 1.1 Source scope
+
+The MVP baseline includes:
+
+-   Authentication and access control: JWT authentication, role-based
+    access control (RBAC), multiple user roles, and institutional login
+    support.
+-   Institution management: institutions, campuses, and buildings.
+-   Resource management: resource types, resources, resource features,
+    and maintenance scheduling.
+-   Booking management: create bookings, approval workflow, conflict
+    detection, and booking history.
+-   Notifications: in-app and email notifications.
+-   Analytics: resource utilisation, most/least-used resources, peak
+    booking periods, and campus activity reports.
+
+### 1.2 Future enhancements --- not MVP commitments
+
+The following are explicitly outside the initial MVP implementation:
+
+-   QR-based check-in / attendance.
+-   M-Pesa integration.
+-   AI-powered resource recommendations.
+-   Real-time updates / WebSockets.
+-   Exam scheduling.
+-   Advanced or configurable approval chains.
+-   Predictive analytics.
+
+The architecture should avoid blocking these extensions, but should not
+build infrastructure for them prematurely.
+
+### 1.3 Decision labels
+
+This document distinguishes three kinds of statements:
+
+-   **MVP scope:** Directly included in the supplied UniSpace MVP scope
+    or SRS.
+-   **Recommended design:** A technical recommendation to make the MVP
+    reliable, secure, and maintainable. It should be reviewed, but is
+    not a confirmed business policy.
+-   **Open decision:** A product or operational rule that must be
+    confirmed before the relevant feature is finalised.
+
+------------------------------------------------------------------------
+
+## 2. Product overview
+
+UniSpace is a web-based platform for educational institutions to manage
+and reserve campus resources such as classrooms, computer labs, meeting
+rooms, study spaces, projectors, and event venues.
+
+The platform centralises resource discovery, availability, booking
+requests, approvals, maintenance blocks, notifications, and utilisation
+reporting.
+
+### 2.1 Primary goals
+
+1.  Digitise manual and fragmented resource booking processes.
+2.  Prevent conflicting reservations.
+3.  Make resource availability discoverable.
+4.  Support multiple campuses under an institution.
+5.  Give authorised staff tools to manage resources and approvals.
+6.  Provide useful utilisation reports to support institutional
+    decisions.
+
+### 2.2 Success criteria
+
+The MVP should demonstrate that it can:
+
+-   Support multiple campuses under an institution.
+-   Enforce role- and institution-scoped access.
+-   Create and manage resources.
+-   Accept booking requests and process approvals.
+-   Prevent overlapping active bookings for the same bookable resource.
+-   Respect resource maintenance and unavailable periods.
+-   Provide booking history and notifications.
+-   Produce consistent utilisation and activity reports.
+
+------------------------------------------------------------------------
+
+## 3. Architecture overview
+
+### 3.1 Logical architecture
+
+``` text
+┌────────────────────────────────────────────────────────────┐
+│                        Web Browser                         │
+│                                                            │
+│                    React + Vite + MUI                      │
+│                 Axios API client / Router                  │
+└──────────────────────────────┬─────────────────────────────┘
+                               │ HTTPS / JSON / JWT
+                               ▼
+┌────────────────────────────────────────────────────────────┐
+│                  Django REST Framework API                 │
+│                                                            │
+│  Authentication & Membership                              │
+│  Institution / Campus / Building Management                │
+│  Resource & Feature Management                              │
+│  Maintenance Scheduling                                    │
+│  Booking & Approval                                        │
+│  Notifications                                             │
+│  Analytics / Reporting                                     │
+│  Permission and tenant-scope enforcement                    │
+└──────────────────────────────┬─────────────────────────────┘
+                               │ Django ORM
+                               ▼
+┌────────────────────────────────────────────────────────────┐
+│                         PostgreSQL                         │
+│                                                            │
+│  Tenant-owned records, constraints, indexes, transactions  │
+└────────────────────────────────────────────────────────────┘
+
+External services:
+- Email provider / SMTP (for email notifications)
+- Render (backend hosting)
+- Vercel (frontend hosting)
+- Neon (managed PostgreSQL)
+```
+
+### 3.2 Architectural style
+
+**Recommended design:** A modular monolith for the MVP.
+
+Django will run as one deployable backend application, divided into
+Django apps with clear ownership. React will be a separate frontend
+deployment consuming the REST API.
+
+This is preferable to microservices at this stage because the product is
+early, the team is small, and booking integrity benefits from
+transactions within one database. App boundaries should be explicit
+without introducing network calls between internal modules.
+
+### 3.3 Component responsibilities
+
+  -----------------------------------------------------------------------
+  Component                           Responsibility
+  ----------------------------------- -----------------------------------
+  React application                   User interface, navigation, forms,
+                                      client-side validation and
+                                      presentation
+
+  Axios API client                    Centralised API requests, token
+                                      attachment and error handling
+
+  Django REST Framework               API endpoints, serializers,
+                                      permissions and request validation
+
+  Django domain services              Booking, approval, maintenance and
+                                      other multi-step business
+                                      operations
+
+  Django ORM                          Persistence and database query
+                                      construction
+
+  PostgreSQL                          Durable storage, relational
+                                      integrity, transactions and booking
+                                      conflict constraints
+
+  Email service                       Delivery of email notifications
+
+  Render                              Backend application hosting
+
+  Vercel                              Frontend hosting
+
+  Neon                                Managed PostgreSQL hosting
+  -----------------------------------------------------------------------
+
+### 3.4 Request flow
+
+1.  A user interacts with the React application.
+2.  React sends an HTTPS request through the central Axios client.
+3.  DRF authenticates the request.
+4.  Tenant and role permissions are checked on the server.
+5.  The serializer validates input shape and basic field rules.
+6.  A domain service executes business rules and transactional
+    operations where required.
+7.  Django ORM reads or writes PostgreSQL.
+8.  The API returns a documented JSON response.
+9.  React updates the relevant screen and displays success or error
+    feedback.
+
+The frontend must never be treated as the security boundary. Every
+protected operation must be authorised by the backend.
+
+------------------------------------------------------------------------
+
+## 4. Technology decisions
+
+### 4.1 Backend
+
+  -----------------------------------------------------------------------
+  Technology                          MVP use
+  ----------------------------------- -----------------------------------
+  Python                              Backend language
+
+  Django                              Application framework and ORM
+
+  Django REST Framework               REST API, serializers, permissions
+                                      and viewsets
+
+  PostgreSQL                          Relational database
+
+  Simple JWT                          JWT access and refresh token
+                                      support
+  -----------------------------------------------------------------------
+
+**Recommended additions, subject to project setup:**
+
+-   `django-cors-headers` to configure cross-origin requests from the
+    deployed frontend.
+-   A PostgreSQL driver supported by the selected deployment
+    environment.
+-   `pytest` and `pytest-django`, or Django's built-in test framework,
+    for automated tests.
+
+Do not add Celery, Redis, Channels, or a separate analytics service for
+the MVP unless a demonstrated requirement justifies them.
+
+### 4.2 Frontend
+
+  Technology          MVP use
+  ------------------- ----------------------------------------
+  React               Component-based user interface
+  Vite                Frontend development and build tooling
+  Axios               HTTP client
+  Material UI (MUI)   UI component library
+
+**Recommended additions, subject to implementation needs:**
+
+-   React Router for client-side routing.
+-   A small, centralised authentication/session layer.
+-   A form and validation approach selected after the first forms are
+    designed.
+
+Avoid introducing multiple overlapping state-management, data-fetching,
+or UI libraries without a clear need.
+
+### 4.3 Deployment
+
+  Layer        Selected service
+  ------------ ------------------
+  Backend      Render
+  Frontend     Vercel
+  PostgreSQL   Neon
+
+Deployment providers and their free-tier limits can change. Confirm
+current pricing, sleeping behaviour, connection limits, backup policy,
+region availability, and production suitability before launch.
+
+------------------------------------------------------------------------
+
+## 5. Multi-tenancy and institutional boundaries
+
+### 5.1 Recommended approach: shared database, shared schema, tenant-scoped rows
+
+For the MVP, use one PostgreSQL database and one schema. Every
+institution-owned record must be associated with an institution either
+directly or through a parent record.
+
+This is commonly called a shared-schema, row-level multi-tenancy model.
+
+**Why this approach:**
+
+-   One university can be onboarded without creating a special
+    deployment.
+-   Additional institutions can be added without changing the
+    fundamental schema.
+-   Database migrations and operations remain manageable.
+-   Institution scoping can be enforced consistently in backend
+    querysets and permissions.
+
+Schema-per-tenant or database-per-tenant isolation is not recommended
+for the initial MVP. Revisit it only if contractual, regulatory, scale,
+or customer-isolation requirements demand it.
+
+### 5.2 Tenant ownership
+
+Recommended ownership relationships:
+
+``` text
+Institution
+  ├── Campuses
+  │    └── Buildings
+  │         └── Resources
+  ├── Users / Institution Memberships
+  └── Institution-level settings
+
+Campus
+  ├── Campus Managers
+  ├── Buildings
+  └── Campus-scoped operational activity
+```
+
+A resource should be traceable to exactly one institution through its
+building and campus. For high-value integrity checks, consider storing
+`institution_id` on selected records as well as the parent relationship,
+but only if consistency is enforced. Do not duplicate tenant identifiers
+casually.
+
+### 5.3 Tenant isolation rules
+
+-   A normal institution user must operate within an institution to
+    which they belong.
+-   A campus manager must be limited to their assigned campus or
+    campuses.
+-   A user must not gain access to another institution by changing an ID
+    in a URL or request body.
+-   List endpoints must scope querysets before returning data.
+-   Detail endpoints must retrieve objects through the already-scoped
+    queryset.
+-   Create endpoints must derive tenant ownership from the authenticated
+    user's authorised membership, not trust an arbitrary client-supplied
+    `institution_id`.
+-   Updates must not allow users to move records across institutions or
+    campuses unless a specifically authorised workflow exists.
+-   Cross-tenant access tests are mandatory for every tenant-owned
+    module.
+
+**Recommended defence in depth:** Use PostgreSQL constraints and, if the
+team can operate it correctly, evaluate PostgreSQL Row-Level Security
+(RLS) later. RLS is not a substitute for application permissions and
+introduces connection/session-context complexity. Do not enable it
+without tests and a clear operational design.
+
+### 5.4 Institution onboarding
+
+The SRS states that the UniSpace Super Admin manages institution
+creation. The wider project decision is that the Super Admin approves
+and creates institutions.
+
+Recommended MVP onboarding sequence:
+
+1.  A platform Super Admin creates an institution.
+2.  The Super Admin creates or invites its first Institution Admin.
+3.  The Institution Admin configures campuses and buildings.
+4.  Campus Managers and other users are added or invited under the
+    institution.
+5.  Users sign in and operate within their authorised institution
+    membership.
+
+**Open decisions:** Whether users self-register, are invited, or are
+provisioned from an institutional identity system; whether one person
+may belong to multiple institutions; and how institution verification is
+performed.
+
+------------------------------------------------------------------------
+
+## 6. Identity, authentication and authorisation
+
+### 6.1 User identity model
+
+**Recommended design:** Separate a global user identity from
+institution-specific membership and role assignment.
+
+A single person may eventually work with more than one institution or
+have different responsibilities at different institutions. A role stored
+as one global field on the user would make that difficult and could
+create privilege leakage.
+
+Suggested conceptual model:
+
+``` text
+User
+  ├── identity and login credentials
+  └── InstitutionMembership (one or more)
+         ├── institution
+         ├── role
+         ├── status
+         └── optional campus assignments
+```
+
+A platform-level Super Admin role is distinct from institution-level
+roles. It should not be granted through ordinary institution membership.
+
+### 6.2 Roles in the MVP
+
+  -----------------------------------------------------------------------
+  Role                    Intended responsibility Scope
+  ----------------------- ----------------------- -----------------------
+  Super Admin             Create/manage           Platform
+                          institutions, platform  
+                          oversight               
+
+  Institution Admin       Manage institution      One institution
+                          configuration and       membership
+                          users; view institution 
+                          reports                 
+
+  Campus Manager          Manage resources and    Assigned campus or
+                          process bookings        campuses
+
+  Staff / Lecturer        Discover and request    Institution and
+                          resources; manage own   permitted campuses
+                          bookings                
+
+  Student                 Discover resources,     Institution and
+                          request bookings, track permitted campuses
+                          own bookings            
+  -----------------------------------------------------------------------
+
+The supplied MVP screenshot describes lecturers and students. The SRS
+groups Staff/Lecturer together. Confirm whether other staff categories
+require distinct permissions before expanding the role list.
+
+### 6.3 Permission matrix --- initial proposal
+
+  -----------------------------------------------------------------------------------------------------------
+  Action                      Super Admin  Institution Admin     Campus Manager   Staff/Lecturer      Student
+  -------------------- ------------------ ------------------ ------------------ ---------------- ------------
+  Create institution                  Yes                 No                 No               No           No
+
+  Manage institution     Platform support                Yes Limited / assigned               No           No
+  users                                                                   scope                  
+
+  Manage                 Platform support                Yes  Only if delegated               No           No
+  campuses/buildings                                                                             
+
+  Create/edit            Platform support                Yes    Assigned campus               No           No
+  resources                                                                                      
+
+  View resource                   Support                Yes    Assigned campus              Yes          Yes
+  availability                                                                                   
+
+  Request booking        Optional support                Yes                Yes              Yes          Yes
+
+  Approve booking                 Support   Policy-dependent    Assigned campus               No           No
+
+  Cancel own booking     Policy-dependent   Policy-dependent   Policy-dependent              Yes          Yes
+
+  View institution         Platform-level                Yes       Campus-level    No by default           No
+  analytics                                                                                      
+  -----------------------------------------------------------------------------------------------------------
+
+This matrix is a starting point, not a final business policy. "Platform
+support" should be implemented as explicit permission, not an
+unconditional bypass in ordinary views.
+
+### 6.4 Authentication
+
+MVP scope includes JWT authentication using Django REST Framework and
+Simple JWT.
+
+Recommended API behaviour:
+
+-   Login returns an access token and refresh token.
+-   Protected endpoints require a valid access token.
+-   Refresh endpoints issue a new access token according to configured
+    token lifetime and rotation policy.
+-   Logout should invalidate refresh tokens if token blacklisting is
+    enabled and configured.
+-   Passwords are stored only as Django password hashes; never store
+    plaintext passwords.
+-   Password reset must use a secure, time-limited flow before
+    production.
+-   Authentication errors must not disclose whether an email address
+    exists.
+
+**Browser token storage decision:** Do not casually store long-lived
+refresh tokens in `localStorage`. A safer production design is to keep
+refresh tokens in `HttpOnly`, `Secure`, appropriately `SameSite` cookies
+and use short-lived access tokens in memory, with CSRF protections where
+cookie-based authentication requires them. The exact Simple JWT and
+cookie implementation must be tested against the chosen frontend/backend
+domain setup. If the MVP initially uses browser storage for simplicity,
+document the risk and do not treat it as the final production security
+posture.
+
+### 6.5 Authorisation implementation
+
+-   Use DRF permission classes for role and membership checks.
+-   Use scoped querysets for institution and campus isolation.
+-   Put reusable business permissions in a clear module rather than
+    scattering role-string checks across views.
+-   Derive the active institution context from an authorised membership.
+    If a user belongs to several institutions, require an explicit
+    institution context and validate it against their memberships.
+-   Never rely on a role value sent by React.
+-   Never allow users to assign themselves Super Admin, Institution
+    Admin, or Campus Manager privileges through public registration.
+
+------------------------------------------------------------------------
+
+## 7. Domain model and database design
+
+The following is a proposed logical model. Exact field types,
+nullability, deletion policies, and constraints should be confirmed
+during implementation.
+
+### 7.1 Entity relationship overview
+
+``` mermaid
+erDiagram
+    USER ||--o{ INSTITUTION_MEMBERSHIP : has
+    INSTITUTION ||--o{ INSTITUTION_MEMBERSHIP : contains
+    INSTITUTION ||--o{ CAMPUS : operates
+    CAMPUS ||--o{ BUILDING : contains
+    BUILDING ||--o{ RESOURCE : contains
+    RESOURCE_TYPE ||--o{ RESOURCE : classifies
+    RESOURCE ||--o{ RESOURCE_FEATURE_LINK : has
+    RESOURCE_FEATURE ||--o{ RESOURCE_FEATURE_LINK : describes
+    USER ||--o{ BOOKING : requests
+    RESOURCE ||--o{ BOOKING : reserved_for
+    USER ||--o{ BOOKING : reviews
+    RESOURCE ||--o{ MAINTENANCE_RECORD : has
+    USER ||--o{ NOTIFICATION : receives
+    INSTITUTION ||--o{ INSTITUTION_SETTING : configures
+```
+
+### 7.2 Proposed entities
+
+#### Institution
+
+Represents a customer organisation.
+
+Suggested fields:
+
+-   `id` --- UUID primary key recommended.
+-   `name`
+-   `slug` --- unique identifier for URLs or tenant selection, if
+    needed.
+-   `email`
+-   `phone`
+-   `status` --- e.g. pending, active, suspended.
+-   `created_at`
+-   `updated_at`
+
+The SRS lists name, email, and phone. Status and timestamps are
+recommended operational fields.
+
+#### User
+
+Represents a person's global login identity.
+
+Suggested fields:
+
+-   `id`
+-   `email` --- unique login identifier if email-based login is
+    confirmed.
+-   `first_name`
+-   `last_name`
+-   `password` --- Django-managed hash, never a manually managed
+    plaintext field.
+-   `is_active`
+-   `is_staff` --- Django administrative capability; do not confuse with
+    UniSpace Staff/Lecturer role.
+-   `date_joined`
+
+**Implementation requirement:** Create a custom Django user model before
+the first migration. Changing `AUTH_USER_MODEL` after the project has
+accumulated migrations and data is disruptive.
+
+#### InstitutionMembership
+
+Connects a user to an institution and defines their institutional role.
+
+Suggested fields:
+
+-   `id`
+-   `user_id`
+-   `institution_id`
+-   `role`
+-   `status` --- invited, active, suspended, or another agreed
+    lifecycle.
+-   `joined_at`
+
+Recommended constraint: unique `(user_id, institution_id)` if each user
+has one role per institution. If multiple simultaneous roles are
+required, model that deliberately rather than silently allowing
+duplicate memberships.
+
+#### MembershipCampus
+
+Optional assignment table connecting a membership to one or more
+campuses.
+
+Suggested fields:
+
+-   `id`
+-   `membership_id`
+-   `campus_id`
+
+Use this for Campus Manager scope and any other campus-limited
+permissions. Enforce that the campus belongs to the same institution as
+the membership.
+
+#### Campus
+
+Suggested fields:
+
+-   `id`
+-   `institution_id`
+-   `name`
+-   `code` --- optional institution-unique code.
+-   `location`
+-   `status`
+-   `created_at`
+-   `updated_at`
+
+#### Building
+
+Suggested fields:
+
+-   `id`
+-   `campus_id`
+-   `name`
+-   `code` --- optional campus-unique code.
+-   `description`
+-   `status`
+
+#### ResourceType
+
+Defines categories such as classroom, computer lab, meeting room, study
+room, projector, lecture hall, or event venue.
+
+Suggested fields:
+
+-   `id`
+-   `institution_id` --- if institutions can configure their own types.
+-   `name`
+-   `description`
+-   `is_active`
+
+**Open decision:** Are resource types globally standardised,
+institution-configurable, or a global default with institution-specific
+additions? The MVP needs a clear choice.
+
+#### Resource
+
+Represents a bookable asset or space.
+
+Suggested fields:
+
+-   `id`
+-   `building_id`
+-   `resource_type_id`
+-   `name`
+-   `description`
+-   `capacity` --- nullable for resources where capacity does not apply.
+-   `status` --- active, inactive, or maintenance-related state as
+    agreed.
+-   `booking_mode` --- optional future-proof field distinguishing
+    single-quantity assets from spaces.
+-   `created_at`
+-   `updated_at`
+
+The SRS includes resource name, type, location, capacity, status, and
+description. The building relationship supplies location.
+
+#### ResourceFeature
+
+A feature or capability such as projector, whiteboard, computers, air
+conditioning, or accessibility equipment.
+
+Suggested fields:
+
+-   `id`
+-   `institution_id`
+-   `name`
+-   `description`
+
+#### ResourceFeatureLink
+
+Many-to-many join between Resource and ResourceFeature.
+
+Suggested fields:
+
+-   `resource_id`
+-   `feature_id`
+
+Recommended unique constraint on `(resource_id, feature_id)`.
+
+#### Booking
+
+Represents a request to reserve a resource for a time interval.
+
+Suggested fields:
+
+-   `id`
+-   `resource_id`
+-   `user_id` --- requester.
+-   `start_at` --- timezone-aware timestamp.
+-   `end_at` --- timezone-aware timestamp.
+-   `purpose`
+-   `status` --- pending, approved, rejected, cancelled, completed.
+-   `reviewed_by_id` --- nullable reviewer.
+-   `reviewed_at` --- nullable timestamp.
+-   `review_note` --- nullable.
+-   `created_at`
+-   `updated_at`
+
+Use a timestamp interval rather than separate date/start/end fields.
+Store timestamps consistently and use institution/campus timezone
+settings for display and input interpretation.
+
+#### MaintenanceRecord
+
+Represents a maintenance event or unavailable period for a resource.
+
+Suggested fields:
+
+-   `id`
+-   `resource_id`
+-   `issue`
+-   `start_at`
+-   `end_at`
+-   `status` --- scheduled, in progress, completed, cancelled.
+-   `resolution` --- nullable.
+-   `created_by_id`
+-   `created_at`
+-   `updated_at`
+
+The SRS includes date, issue, resolution, and status. Start/end
+timestamps are recommended to support partial-day maintenance.
+
+#### Notification
+
+Suggested fields:
+
+-   `id`
+-   `user_id`
+-   `type`
+-   `message` or structured payload
+-   `is_read`
+-   `created_at`
+-   `read_at` --- nullable
+
+Do not place sensitive data in notification text unnecessarily. Consider
+storing a target object reference (for example, booking ID) rather than
+embedding a full record.
+
+#### AuditEvent
+
+**Recommended security and accountability entity.** Record important
+actions such as role changes, resource changes, booking
+approvals/rejections, and maintenance scheduling.
+
+Suggested fields:
+
+-   `id`
+-   `actor_user_id` --- nullable for system actions.
+-   `institution_id` --- nullable for platform events.
+-   `action`
+-   `object_type`
+-   `object_id`
+-   `metadata` --- carefully controlled JSON data.
+-   `created_at`
+
+Do not log passwords, access tokens, secrets, or unnecessary personal
+data.
+
+### 7.3 Data integrity and deletion
+
+-   Prefer UUID identifiers for public-facing resources to reduce easy
+    enumeration; UUIDs do not replace authorisation.
+-   Use foreign keys and explicit `on_delete` policies.
+-   Prefer deactivation/archiving for institutions, campuses, buildings,
+    and resources with historical bookings.
+-   Do not cascade-delete booking history when a resource or user is
+    deactivated.
+-   Use database-level unique constraints for identifiers that must be
+    unique.
+-   Add indexes for common filters such as institution, campus,
+    resource, status, and booking start time.
+-   Use `Decimal` only for actual monetary values; the MVP currently has
+    no payment feature.
+
+### 7.4 Important tenant consistency constraints
+
+A booking's resource, requester membership, and institution context must
+be consistent. A campus assignment must refer to a campus under the same
+institution as its membership.
+
+Some cross-table rules cannot be enforced with a simple ordinary `CHECK`
+constraint. Enforce them through domain services and, where justified,
+database triggers or a schema design that makes invalid relationships
+impossible. Do not assume serializer validation alone protects
+integrity.
+
+------------------------------------------------------------------------
+
+## 8. Resource management
+
+### 8.1 Resource lifecycle
+
+Recommended initial lifecycle:
+
+``` text
+Draft (optional)
+   │
+   ▼
+Active ───────────────► Inactive
+   │
+   └── Availability can be blocked by maintenance periods
+```
+
+The SRS lists Available, Booked, Under Maintenance, and Inactive. A key
+design distinction is that **availability is time-dependent**, while
+active/inactive is a resource lifecycle state.
+
+Recommended interpretation:
+
+-   `active`: resource may be offered for booking.
+-   `inactive`: resource cannot receive new bookings.
+-   `under maintenance`: a maintenance period blocks some or all of its
+    availability.
+-   `booked`: derived from approved bookings for a requested time; do
+    not persist it as a single global resource status.
+
+A resource may be booked at 10:00 and available at 14:00 on the same
+day. Therefore, a permanent `status = BOOKED` field is misleading.
+
+### 8.2 Resource discovery
+
+MVP search and filters should support:
+
+-   Name.
+-   Resource type.
+-   Campus.
+-   Building.
+-   Capacity or capacity range.
+-   Features/equipment.
+-   Availability for a requested time interval.
+
+Availability filtering must use the same conflict rules as booking
+creation. A search result is an availability snapshot; the final booking
+operation must re-check availability transactionally.
+
+------------------------------------------------------------------------
+
+## 9. Booking domain and conflict prevention
+
+Booking integrity is a core product requirement and should be treated as
+a high-risk area.
+
+### 9.1 Booking lifecycle
+
+``` text
+                  ┌───────────┐
+                  │  Pending  │
+                  └─────┬─────┘
+                        │
+             ┌──────────┴──────────┐
+             ▼                     ▼
+       ┌──────────┐          ┌──────────┐
+       │ Approved │          │ Rejected │
+       └────┬─────┘          └──────────┘
+            │
+      ┌─────┴──────────────┐
+      ▼                    ▼
+┌───────────┐        ┌───────────┐
+│ Completed │        │ Cancelled │
+└───────────┘        └───────────┘
+```
+
+This is an initial lifecycle proposal. The exact allowed transitions,
+who may cancel, and whether pending requests block other requests are
+open business decisions.
+
+### 9.2 Recommended time semantics
+
+Use half-open intervals: `[start_at, end_at)`.
+
+This means a booking ending at 11:00 does not conflict with another
+booking beginning at 11:00.
+
+A valid booking must satisfy:
+
+-   `start_at < end_at`.
+-   The interval is in the future when created, unless an authorised
+    backdated workflow is explicitly added.
+-   The resource is active.
+-   The resource belongs to the user's authorised institution/campus
+    scope.
+-   The requested interval does not overlap a blocking maintenance
+    interval.
+-   The requested interval does not conflict with another booking
+    according to the agreed booking policy.
+
+### 9.3 Conflict definition
+
+Two half-open intervals overlap when:
+
+``` text
+existing.start_at < requested.end_at
+AND
+existing.end_at > requested.start_at
+```
+
+The conflict query must consider only statuses that block availability.
+
+**Open decision:** Do pending requests block other requests, or can
+several pending requests exist for the same resource and time?
+Recommended default for an approval-based workflow: pending requests do
+not reserve the resource; approval must re-check availability and may
+fail if another request has already been approved. If the institution
+expects first-come-first-served holds, define an explicit hold/expiry
+policy.
+
+### 9.4 Concurrency-safe enforcement
+
+A normal "check availability, then save" sequence is not safe under
+concurrent requests. Two transactions can both observe availability and
+both attempt to approve overlapping bookings.
+
+**Recommended PostgreSQL solution:** Use a PostgreSQL exclusion
+constraint over the resource and time range for all blocking booking
+states. PostgreSQL range types and GiST indexes support this pattern. A
+partial exclusion constraint can exclude cancelled/rejected records and
+include pending records only if the product policy says they block.
+
+Conceptual SQL pattern (adapt to the final Django model and migration):
+
+``` sql
+-- Requires btree_gist for equality on a scalar resource key
+CREATE EXTENSION IF NOT EXISTS btree_gist;
+
+ALTER TABLE bookings
+ADD CONSTRAINT no_overlapping_active_bookings
+EXCLUDE USING gist (
+    resource_id WITH =,
+    tstzrange(start_at, end_at, '[)') WITH &&
+)
+WHERE (status IN ('approved'));
+```
+
+This example assumes **approved bookings alone block availability**. If
+pending requests also block, include `pending` in the predicate. The
+final migration must be tested against the exact PostgreSQL/Neon version
+and deployment permissions.
+
+Alternative design: use a dedicated reservation/occupancy table whose
+rows represent blocking intervals, with an exclusion constraint
+independent of the booking workflow. Choose one approach and document
+it; do not implement two conflicting sources of truth.
+
+### 9.5 Transactional booking approval
+
+Approval must be a domain operation, not a generic status update.
+
+Recommended sequence:
+
+1.  Begin a database transaction.
+2.  Load the booking and verify it is pending.
+3.  Verify the reviewer has permission for the resource's campus.
+4.  Re-check resource lifecycle state.
+5.  Re-check maintenance overlaps.
+6.  Re-check other blocking bookings.
+7.  Update status to approved and record reviewer/time.
+8.  Let the database exclusion constraint provide the final concurrency
+    guarantee.
+9.  Commit.
+10. Create notification records after successful state change; send
+    email after commit.
+
+If the database constraint rejects the approval, return a conflict
+response and leave the booking pending or move it to a separately
+defined conflict state. Do not report approval success.
+
+### 9.6 Booking creation and modification
+
+-   Validate `start_at` and `end_at`.
+-   Validate requester scope and resource scope.
+-   Validate resource and maintenance availability.
+-   Apply the agreed pending-request policy.
+-   Use transactions for multi-step writes.
+-   Re-check conflicts when modifying an approved booking.
+-   Do not allow a client to directly set `approved`, `rejected`,
+    `completed`, or reviewer fields through ordinary booking
+    creation/update endpoints.
+-   Use explicit action endpoints for approve/reject/cancel.
+-   Record who made state transitions.
+
+### 9.7 Maintenance conflict behaviour
+
+Maintenance blocks must conflict with bookings that reserve the
+resource.
+
+**Open decision:** What happens when maintenance is scheduled after an
+approved booking already exists? Recommended default: reject the
+maintenance schedule unless the manager explicitly resolves the affected
+bookings. Do not silently invalidate or cancel confirmed bookings.
+
+------------------------------------------------------------------------
+
+## 10. Notifications
+
+### 10.1 MVP channels
+
+-   In-app notifications.
+-   Email notifications.
+
+### 10.2 Notification events
+
+Initial events:
+
+-   Booking submitted (optional notification to approvers).
+-   Booking approved.
+-   Booking rejected.
+-   Booking cancelled.
+-   Maintenance notice affecting a relevant resource or booking.
+-   Booking reminder, if reminder timing is agreed and scheduled
+    execution is configured.
+
+### 10.3 Recommended implementation
+
+1.  Commit the business transaction.
+2.  Create an in-app notification record.
+3.  Trigger email delivery only after the transaction commits.
+4.  Record delivery status and failure information without exposing
+    secrets.
+5.  Make email delivery retryable.
+
+A simple synchronous email implementation may be acceptable for a local
+prototype, but production email delivery should not make booking
+approval depend on an external mail server being available.
+
+**Open decision:** A durable background worker (for example, Celery +
+Redis) is not in the MVP stack. Decide whether to begin with a
+provider/API integration and scheduled platform job, or introduce a task
+queue when reminders and delivery volume require it. Do not claim
+reliable scheduled reminders until a scheduler exists.
+
+------------------------------------------------------------------------
+
+## 11. Analytics and reporting
+
+Analytics are MVP scope, but the first release should calculate them
+from operational records rather than introduce a separate analytics
+platform.
+
+### 11.1 Initial reports
+
+-   Resource utilisation.
+-   Most-used resources.
+-   Least-used resources.
+-   Peak booking periods.
+-   Campus activity reports.
+
+### 11.2 Metric definitions --- proposed
+
+  -----------------------------------------------------------------------
+  Metric                              Proposed definition
+  ----------------------------------- -----------------------------------
+  Approved booking count              Number of approved bookings in the
+                                      selected reporting period
+
+  Booked hours                        Sum of durations of approved
+                                      bookings in the period
+
+  Resource utilisation                Approved booked hours ÷ bookable
+                                      available hours × 100
+
+  Most-used resource                  Resource with the highest approved
+                                      booked hours in the period
+
+  Least-used resource                 Active resource with the lowest
+                                      approved booked hours, with
+                                      zero-use resources included
+
+  Peak booking period                 Time bucket with the highest
+                                      approved booked hours or booking
+                                      count; choose one consistently
+
+  Campus activity                     Aggregated booking counts/hours
+                                      grouped by campus
+  -----------------------------------------------------------------------
+
+These are proposed definitions, not definitions supplied by the SRS.
+Confirm the institution's interpretation before publishing reports.
+
+### 11.3 Important analytics caveats
+
+-   Define the denominator for available hours, including opening hours,
+    holidays, closures, and maintenance.
+-   Avoid treating cancelled and rejected bookings as actual
+    utilisation.
+-   Decide whether pending bookings appear in a separate demand metric.
+-   Avoid double-counting overlapping intervals.
+-   For resources with no meaningful capacity or operating schedule,
+    define whether utilisation is measured or marked unavailable.
+-   Scope every report to the viewer's institution and, where
+    appropriate, campus.
+-   Use timezone-aware reporting boundaries.
+
+### 11.4 MVP implementation
+
+Use Django ORM aggregation and database queries initially. Add indexes
+and inspect query plans for expensive reports. Cache only after
+measurement demonstrates a need.
+
+------------------------------------------------------------------------
+
+## 12. REST API design
+
+### 12.1 API conventions
+
+Recommended base path:
+
+``` text
+/api/v1/
+```
+
+Use JSON request and response bodies.
+
+Conventions:
+
+-   Plural resource names.
+-   Consistent pagination.
+-   Consistent filtering and ordering.
+-   Explicit status codes.
+-   Stable error response format.
+-   Server-side validation for every write.
+-   No business-critical rules implemented only in React.
+-   Version the API from the beginning.
+
+### 12.2 Proposed endpoint groups
+
+The exact request/response schemas should be written alongside
+serializers and tests.
+
+  -------------------------------------------------------------------------------------------------
+  Module                              Example endpoints
+  ----------------------------------- -------------------------------------------------------------
+  Authentication                      `POST /auth/token/`, `POST /auth/token/refresh/`,
+                                      `POST /auth/logout/`, `POST /auth/password-reset/`
+
+  Current user/context                `GET /users/me/`, `GET /memberships/`,
+                                      `POST /active-institution/` (if active context is explicit)
+
+  Institutions                        `GET /institutions/`, `POST /institutions/`,
+                                      `GET /institutions/{id}/`, `PATCH /institutions/{id}/`
+
+  Campuses                            `GET /campuses/`, `POST /campuses/`, `GET /campuses/{id}/`,
+                                      `PATCH /campuses/{id}/`
+
+  Buildings                           `GET /buildings/`, `POST /buildings/`,
+                                      `GET /buildings/{id}/`, `PATCH /buildings/{id}/`
+
+  Resource types                      `GET /resource-types/`, `POST /resource-types/`,
+                                      `PATCH /resource-types/{id}/`
+
+  Resources                           `GET /resources/`, `POST /resources/`,
+                                      `GET /resources/{id}/`, `PATCH /resources/{id}/`
+
+  Resource features                   `GET /resource-features/`, `POST /resource-features/`,
+                                      resource-feature assignment endpoints
+
+  Availability                        `GET /resources/{id}/availability/?start_at=...&end_at=...`
+
+  Bookings                            `GET /bookings/`, `POST /bookings/`, `GET /bookings/{id}/`,
+                                      `PATCH /bookings/{id}/`, `POST /bookings/{id}/cancel/`
+
+  Booking review                      `POST /bookings/{id}/approve/`, `POST /bookings/{id}/reject/`
+
+  Maintenance                         `GET /maintenance/`, `POST /maintenance/`,
+                                      `PATCH /maintenance/{id}/`
+
+  Notifications                       `GET /notifications/`, `POST /notifications/{id}/read/`,
+                                      `POST /notifications/read-all/`
+
+  Analytics                           `GET /analytics/overview/`, `GET /analytics/utilisation/`,
+                                      `GET /analytics/resources/`, `GET /analytics/peak-periods/`,
+                                      `GET /analytics/campuses/`
+  -------------------------------------------------------------------------------------------------
+
+These are proposed endpoint names. Confirm exact route structure before
+implementation and keep it consistent.
+
+### 12.3 HTTP status guidance
+
+  -----------------------------------------------------------------------
+  Status                              Use
+  ----------------------------------- -----------------------------------
+  `200 OK`                            Successful read or update
+
+  `201 Created`                       Resource created
+
+  `204 No Content`                    Successful action with no response
+                                      body
+
+  `400 Bad Request`                   Invalid request data
+
+  `401 Unauthorized`                  Missing or invalid authentication
+
+  `403 Forbidden`                     Authenticated but not permitted
+
+  `404 Not Found`                     Resource does not exist or is not
+                                      visible in the caller's scope
+
+  `409 Conflict`                      Booking or maintenance interval
+                                      conflicts with existing state
+
+  `429 Too Many Requests`             Rate limit exceeded, if configured
+  -----------------------------------------------------------------------
+
+For tenant isolation, returning `404` for an object outside the caller's
+scope can avoid confirming its existence. Apply this consistently.
+
+### 12.4 Example booking request
+
+``` json
+{
+  "resource": "resource-uuid",
+  "start_at": "2027-02-10T09:00:00+03:00",
+  "end_at": "2027-02-10T11:00:00+03:00",
+  "purpose": "Project group meeting"
+}
+```
+
+The client must not supply authoritative fields such as requester,
+institution ownership, approval status, reviewer, or audit actor. The
+backend derives these from authenticated context.
+
+### 12.5 Example conflict response
+
+``` json
+{
+  "detail": "The resource is no longer available for the requested time.",
+  "code": "booking_conflict"
+}
+```
+
+Do not expose another user's booking details in a conflict response.
+
+------------------------------------------------------------------------
+
+## 13. Django backend structure
+
+Recommended starting structure:
+
+``` text
+unispace/
+├── backend/
+│   ├── manage.py
+│   ├── config/
+│   │   ├── __init__.py
+│   │   ├── settings/
+│   │   │   ├── __init__.py
+│   │   │   ├── base.py
+│   │   │   ├── development.py
+│   │   │   └── production.py
+│   │   ├── urls.py
+│   │   ├── asgi.py
+│   │   └── wsgi.py
+│   ├── apps/
+│   │   ├── accounts/
+│   │   ├── institutions/
+│   │   ├── resources/
+│   │   ├── bookings/
+│   │   ├── maintenance/
+│   │   ├── notifications/
+│   │   └── analytics/
+│   ├── tests/
+│   ├── requirements/
+│   │   ├── base.txt
+│   │   ├── development.txt
+│   │   └── production.txt
+│   └── .env.example
+├── frontend/
+│   ├── public/
+│   ├── src/
+│   │   ├── app/
+│   │   ├── api/
+│   │   ├── assets/
+│   │   ├── components/
+│   │   ├── features/
+│   │   │   ├── auth/
+│   │   │   ├── dashboard/
+│   │   │   ├── institutions/
+│   │   │   ├── resources/
+│   │   │   ├── bookings/
+│   │   │   ├── maintenance/
+│   │   │   ├── notifications/
+│   │   │   └── analytics/
+│   │   ├── layouts/
+│   │   ├── routes/
+│   │   ├── theme/
+│   │   └── main.jsx
+│   ├── .env.example
+│   └── package.json
+├── docs/
+│   ├── architecture/
+│   ├── api/
+│   └── decisions/
+├── .gitignore
+└── README.md
+```
+
+This is a proposed structure. Start with only the apps needed for the
+first vertical slice; do not create empty modules just to match the
+tree.
+
+### 13.1 Django app ownership
+
+  -----------------------------------------------------------------------
+  App                                 Owns
+  ----------------------------------- -----------------------------------
+  `accounts`                          Custom User, authentication
+                                      integration, platform role and
+                                      identity-related logic
+
+  `institutions`                      Institution, InstitutionMembership,
+                                      Campus, Building and institutional
+                                      configuration
+
+  `resources`                         ResourceType, Resource,
+                                      ResourceFeature and discovery
+
+  `bookings`                          Booking model, booking lifecycle,
+                                      approval and conflict prevention
+
+  `maintenance`                       MaintenanceRecord and resource
+                                      blocking rules
+
+  `notifications`                     Notification persistence and
+                                      channel adapters
+
+  `analytics`                         Read-only reporting queries and
+                                      metric aggregation
+  -----------------------------------------------------------------------
+
+Avoid circular app dependencies. For example, `bookings` may reference
+`resources` and `accounts`; `analytics` should consume domain models
+rather than become the owner of operational data.
+
+### 13.2 Where business logic belongs
+
+-   Models: local invariants and small model-level behaviour.
+-   Serializers: request/response validation and representation.
+-   Permissions: reusable authorisation rules.
+-   Services/domain operations: multi-model transactions and workflows,
+    especially booking approval and maintenance scheduling.
+-   Views/viewsets: HTTP orchestration, not large blocks of business
+    logic.
+-   Selectors/query modules: reusable read queries and scoped reporting.
+
+Do not create an abstraction layer for every single field. Introduce
+services where there is a real workflow or invariant to protect.
+
+------------------------------------------------------------------------
+
+## 14. React frontend structure and behaviour
+
+### 14.1 Main application areas
+
+-   Login and authentication.
+-   Role-aware dashboard.
+-   Institution and campus administration.
+-   Building management.
+-   Resource directory and filters.
+-   Resource detail and availability.
+-   Booking creation and booking history.
+-   Booking approval queue.
+-   Maintenance scheduling.
+-   Notifications.
+-   Analytics and reports.
+
+### 14.2 Frontend responsibilities
+
+-   Present information and collect user input.
+-   Provide useful client-side validation and feedback.
+-   Hide or disable actions the user is unlikely to be allowed to
+    perform.
+-   Handle loading, empty, success, and error states.
+-   Refresh relevant data after successful mutations.
+-   Keep API and authentication logic centralised.
+
+The backend remains authoritative for permissions and validation.
+
+### 14.3 Axios client
+
+Use one configured Axios instance for:
+
+-   API base URL.
+-   JSON headers.
+-   Access-token attachment.
+-   Consistent error handling.
+-   Refresh-token flow, if implemented.
+
+Avoid duplicating token logic in individual components. Prevent infinite
+refresh loops and handle expired/invalid refresh tokens by clearing the
+local authenticated state and redirecting to login.
+
+### 14.4 Role-aware navigation
+
+Navigation should reflect the authenticated user's active institution
+membership and permissions. This is a usability feature, not an
+authorisation mechanism.
+
+------------------------------------------------------------------------
+
+## 15. Security and privacy requirements
+
+UniSpace may store institutional user data and booking activity. Treat
+tenant isolation and access control as core requirements.
+
+### 15.1 Minimum security baseline
+
+-   HTTPS in deployed environments.
+-   Django password hashing.
+-   Secure secret management through environment variables.
+-   No secrets committed to Git.
+-   Strict CORS allowlist for known frontend origins.
+-   Appropriate CSRF protection for cookie-based authentication.
+-   Short-lived access tokens and a documented refresh strategy.
+-   Rate limiting for login and password reset endpoints.
+-   Server-side role, institution, and campus checks.
+-   Input validation and safe error responses.
+-   Audit records for sensitive administrative actions.
+-   Dependency updates and vulnerability review.
+-   Database backups and a tested restore procedure.
+-   Production `DEBUG=False`, secure host configuration, and secure
+    cookies.
+-   Avoid logging passwords, tokens, or sensitive personal information.
+
+### 15.2 Data minimisation
+
+Collect only information required to operate the platform. Define
+retention and deletion rules for user accounts, bookings, audit events,
+and notifications before production use.
+
+### 15.3 Kenyan operating context
+
+If UniSpace is deployed in Kenya, assess applicable obligations under
+the Data Protection Act, 2019 and related regulations. Determine
+controller/processor roles, lawful basis, notices, data-subject rights,
+retention, processor agreements, and cross-border hosting implications
+with qualified legal/privacy advice. This document is not legal advice.
+
+### 15.4 Administrative security
+
+-   Super Admin access should be tightly restricted.
+-   Role changes should be audited.
+-   Institution Admins must not grant platform-level privileges.
+-   Campus Managers must not manage campuses outside their assigned
+    scope.
+-   Sensitive administrative operations should require explicit
+    permission checks even if the UI hides the action.
+
+------------------------------------------------------------------------
+
+## 16. Testing strategy
+
+Testing is a release requirement, not a final polishing step.
+
+### 16.1 Backend tests
+
+**Accounts and permissions** - Login succeeds with valid credentials. -
+Invalid credentials are rejected. - Inactive users cannot authenticate
+or access protected operations. - Each role receives only permitted
+actions. - A user cannot access another institution's records. - A
+Campus Manager cannot manage an unassigned campus. - A user cannot
+elevate their own role.
+
+**Institution hierarchy** - Campus must belong to the selected
+institution. - Building must belong to the selected campus. - Resource
+must belong to a valid building. - Cross-institution relationships are
+rejected.
+
+**Resources** - Resource creation validates required fields. - Inactive
+resources cannot receive new bookings. - Search and filters return only
+authorised records. - Capacity and feature filters behave correctly.
+
+**Bookings** - Valid booking can be created. - End time must be after
+start time. - Adjacent half-open intervals do not conflict. -
+Overlapping approved bookings are rejected. - Cancelled/rejected
+bookings do not block availability if that is the agreed policy. -
+Approval checks reviewer scope. - Approval re-checks current
+availability. - Client cannot set protected status/reviewer/owner
+fields. - Modification re-checks conflicts. - Concurrent approval
+attempts cannot create overlapping approved bookings.
+
+**Maintenance** - Invalid maintenance intervals are rejected. -
+Maintenance blocks conflicting bookings. - Maintenance creation handles
+existing approved bookings according to the agreed policy. -
+Completed/cancelled maintenance stops blocking availability where
+appropriate.
+
+**Notifications and analytics** - Correct users receive in-app
+notifications. - Email failure does not roll back a committed booking. -
+Analytics exclude statuses according to the agreed definitions. -
+Reports enforce tenant and campus scope.
+
+### 16.2 Concurrency testing
+
+Use PostgreSQL in integration tests for exclusion constraints and
+transaction behaviour. SQLite is not a substitute for PostgreSQL when
+verifying PostgreSQL-specific range/exclusion constraints.
+
+Create tests that submit overlapping approval attempts concurrently and
+assert that no more than one blocking booking succeeds.
+
+### 16.3 Frontend tests
+
+At minimum, test:
+
+-   Authentication and logout states.
+-   Protected routes.
+-   Role-aware navigation.
+-   Form validation and API error display.
+-   Resource filtering.
+-   Booking submission and conflict feedback.
+-   Approval/rejection actions.
+-   Loading, empty, and failure states.
+
+### 16.4 End-to-end tests
+
+Before the first usable release, test a complete workflow:
+
+1.  Super Admin creates an institution.
+2.  Institution Admin is provisioned.
+3.  Institution Admin creates a campus and building.
+4.  Campus Manager is assigned.
+5.  Campus Manager creates a resource.
+6.  Student or lecturer discovers the resource.
+7.  User submits a booking request.
+8.  Authorised manager approves or rejects it.
+9.  Requester sees the updated status and notification.
+10. Analytics reflect the resulting booking according to the agreed
+    metric definition.
+
+------------------------------------------------------------------------
+
+## 17. Deployment and environments
+
+### 17.1 Environments
+
+Maintain separate development and production configuration. A staging
+environment is recommended before onboarding real institutions.
+
+  Environment         Purpose
+  ------------------- ----------------------------------------------------
+  Local development   Daily implementation and testing
+  Staging             Production-like integration and acceptance testing
+  Production          Real institutional use
+
+### 17.2 Environment variables
+
+Backend `.env.example` should document names, not real secrets. Initial
+variables may include:
+
+``` dotenv
+DJANGO_SECRET_KEY=
+DJANGO_DEBUG=False
+DJANGO_ALLOWED_HOSTS=
+DATABASE_URL=
+CORS_ALLOWED_ORIGINS=
+CSRF_TRUSTED_ORIGINS=
+JWT_ACCESS_TOKEN_LIFETIME_MINUTES=
+JWT_REFRESH_TOKEN_LIFETIME_DAYS=
+EMAIL_HOST=
+EMAIL_PORT=
+EMAIL_HOST_USER=
+EMAIL_HOST_PASSWORD=
+DEFAULT_FROM_EMAIL=
+```
+
+Frontend `.env.example`:
+
+``` dotenv
+VITE_API_BASE_URL=
+```
+
+Do not commit `.env` files containing credentials. Validate required
+production settings at startup.
+
+### 17.3 Deployment checklist
+
+**Backend --- Render** - Configure build and start commands. - Install
+dependencies from locked/controlled requirement files. - Set environment
+variables. - Run migrations as a controlled release step. - Configure
+allowed hosts, CORS, CSRF and HTTPS settings. - Configure health checks
+and application logs. - Verify static/admin assets if Django admin is
+used.
+
+**Database --- Neon** - Create separate development/staging/production
+databases or branches as appropriate. - Use a least-privilege
+application database role. - Configure connection settings and SSL as
+required. - Confirm connection pooling compatibility with the Django
+deployment. - Establish backup and restore expectations. - Verify
+support for the PostgreSQL extension required by the chosen booking
+exclusion constraint.
+
+**Frontend --- Vercel** - Configure the production API base URL. -
+Configure SPA route fallback if required by the router. - Restrict
+production origins in backend CORS settings. - Ensure no server secrets
+are exposed through `VITE_` variables.
+
+### 17.4 Operational readiness
+
+Before real users are onboarded, define:
+
+-   Backup frequency and recovery objectives.
+-   Monitoring and alerting.
+-   Error tracking.
+-   Log retention and access.
+-   Database migration and rollback procedure.
+-   Incident response owner.
+-   Support and institution onboarding process.
+
+The SRS mentions 99% uptime and 500+ concurrent users. These are
+targets, not demonstrated capabilities. Validate them with load tests
+and an operational plan before making them service commitments.
+
+------------------------------------------------------------------------
+
+## 18. Implementation roadmap
+
+Build in vertical slices so each phase produces working, testable
+functionality.
+
+### Phase 0 --- Repository and engineering foundation
+
+-   Create repository and README.
+-   Agree on branch and commit conventions.
+-   Initialise Django backend and React/Vite frontend.
+-   Configure PostgreSQL locally.
+-   Add environment examples and `.gitignore`.
+-   Establish formatting, linting, and test commands.
+-   Create initial CI checks.
+
+**Exit criteria:** Both applications run locally; backend connects to
+PostgreSQL; automated checks run.
+
+### Phase 1 --- Identity and tenant foundation
+
+-   Create custom Django User model before initial migrations.
+-   Implement Institution and InstitutionMembership.
+-   Implement platform Super Admin handling.
+-   Implement JWT authentication.
+-   Implement membership and tenant-scoped permission utilities.
+-   Add cross-tenant access tests.
+-   Implement institution creation and first-admin provisioning.
+
+**Exit criteria:** A user can authenticate and can access only the
+institution(s) and role-scoped resources they are authorised to access.
+
+### Phase 2 --- Institution hierarchy and resources
+
+-   Implement campuses and buildings.
+-   Implement resource types, resources, and features.
+-   Implement campus assignments for Campus Managers.
+-   Implement resource search and filters.
+-   Add lifecycle/deactivation rules.
+
+**Exit criteria:** An authorised institution team can configure its
+campus hierarchy and manage discoverable resources.
+
+### Phase 3 --- Booking engine
+
+-   Implement booking model and lifecycle.
+-   Implement availability queries.
+-   Implement maintenance overlap checks.
+-   Implement transactional approval and rejection operations.
+-   Add PostgreSQL exclusion constraint or the selected equivalent.
+-   Add concurrent booking tests.
+-   Implement booking history and cancellation rules.
+
+**Exit criteria:** The system reliably prevents conflicting blocking
+reservations under concurrent requests.
+
+### Phase 4 --- Maintenance and notifications
+
+-   Implement maintenance scheduling and logs.
+-   Define behaviour when maintenance conflicts with existing bookings.
+-   Implement in-app notifications.
+-   Configure email delivery.
+-   Implement delivery failure handling.
+-   Add reminders only when a reliable scheduler is selected.
+
+**Exit criteria:** Maintenance affects availability correctly and
+booking state changes produce appropriate notifications.
+
+### Phase 5 --- Analytics and dashboards
+
+-   Confirm metric definitions with stakeholders.
+-   Implement overview and utilisation queries.
+-   Implement most/least-used resources.
+-   Implement peak-period and campus activity reports.
+-   Add tenant/campus permission tests.
+-   Validate reports against known test datasets.
+
+**Exit criteria:** Report values are reproducible, correctly scoped, and
+documented.
+
+### Phase 6 --- Frontend completion and release hardening
+
+Frontend work should progress alongside backend phases, but complete the
+end-to-end workflows here:
+
+-   Authentication and role-aware navigation.
+-   Institution and resource administration screens.
+-   Resource discovery and availability.
+-   Booking and approval screens.
+-   Maintenance screens.
+-   Notifications and analytics dashboards.
+-   Responsive layouts and accessibility review.
+-   End-to-end tests.
+-   Staging deployment, security review, backup/restore test, and load
+    testing.
+
+**Exit criteria:** The agreed MVP workflows work end to end in staging
+and release blockers are resolved.
+
+------------------------------------------------------------------------
+
+## 19. Open decisions register
+
+These questions should be resolved before the relevant implementation
+phase. Do not silently convert assumptions into product policy.
+
+  -----------------------------------------------------------------------------------------
+  ID                Decision required           Recommended starting      Needed by
+                                                point                     
+  ----------------- --------------------------- ------------------------- -----------------
+  D-01              Can a user belong to        Support multiple          Phase 1
+                    multiple institutions?      memberships in the data   
+                                                model                     
+
+  D-02              Can a user hold multiple    One role per membership   Phase 1
+                    roles within one            initially; revisit if     
+                    institution?                required                  
+
+  D-03              How are users               Institution Admin         Phase 1
+                    registered/provisioned?     invitation/provisioning   
+                                                initially                 
+
+  D-04              How is institutional login  Institution selection or  Phase 1
+                    identified?                 institution-specific      
+                                                sign-in URL; SSO later    
+
+  D-05              Can a user book resources   Scope by institution      Phase 1
+                    at every campus?            membership; add campus    
+                                                restrictions only where   
+                                                policy requires           
+
+  D-06              Do pending bookings block   No; approval re-checks    Phase 3
+                    availability?               availability              
+
+  D-07              Who approves which resource Campus Manager for        Phase 3
+                    bookings?                   assigned campus; confirm  
+                                                exceptions                
+
+  D-08              Can requesters edit pending Permit edits/cancellation Phase 3
+                    bookings?                   while pending; confirm    
+
+  D-09              Can approved bookings be    Define requester and      Phase 3
+                    cancelled, and by whom?     manager cancellation      
+                                                rules                     
+
+  D-10              What happens when           Require explicit          Phase 4
+                    maintenance overlaps an     resolution; never         
+                    approved booking?           silently invalidate       
+
+  D-11              Are resource types global   Global defaults with      Phase 2
+                    or                          institution-specific      
+                    institution-configurable?   configuration if needed   
+
+  D-12              Are equipment items         Model individual assets   Phase 2
+                    individually bookable or    first; confirm quantity   
+                    quantity-based?             booking need              
+
+  D-13              What are opening hours,     Institution/campus        Phase 3
+                    holidays, and booking       settings; confirm minimum 
+                    windows?                    rules                     
+
+  D-14              What are the utilisation    Approved hours /          Phase 5
+                    denominator and peak-period available hours; agree on 
+                    definitions?                operating calendar        
+
+  D-15              What timezone applies to    Store UTC-aware           Phase 3
+                    each institution/campus?    timestamps; configure     
+                                                institution timezone      
+
+  D-16              Which email provider will   Select provider before    Phase 4
+                    be used?                    production notification   
+                                                rollout                   
+
+  D-17              What is the password reset  Secure email-based reset, Phase 1
+                    and account recovery        with operational fallback 
+                    policy?                                               
+
+  D-18              What are data retention and Obtain institutional and  Before production
+                    deletion rules?             legal approval            
+
+  D-19              What are subscription plans Keep billing outside MVP  Future
+                    and billing rules?                                    
+
+  D-20              What isolation/hosting      Shared-schema baseline;   Before onboarding
+                    commitments are required by reassess against          customers
+                    customers?                  contracts and compliance  
+  -----------------------------------------------------------------------------------------
+
+------------------------------------------------------------------------
+
+## 20. Explicit MVP exclusions and guardrails
+
+Do not implement the following as part of the first MVP unless the
+product owner deliberately changes scope:
+
+-   QR check-in and attendance tracking.
+-   M-Pesa payments or other payment processing.
+-   AI recommendations or predictive demand models.
+-   WebSocket-based live availability.
+-   Exam scheduling.
+-   Configurable multi-stage approval chains.
+-   Microservices.
+-   Kubernetes or complex orchestration.
+-   A separate analytics warehouse or streaming pipeline.
+-   Redis/Celery solely because they appear in a future architecture
+    diagram.
+
+The goal is a dependable resource and booking platform, not a collection
+of unfinished advanced features.
+
+------------------------------------------------------------------------
+
+## 21. Definition of Done
+
+A feature is not complete merely because its happy path works in the
+browser.
+
+A feature is considered done when:
+
+-   Its business rules and permissions are documented.
+-   Server-side validation is implemented.
+-   Tenant and campus boundaries are enforced.
+-   Database constraints protect relevant invariants.
+-   Automated tests cover normal, invalid, unauthorised, and important
+    edge cases.
+-   API responses and errors are consistent.
+-   The frontend handles loading, empty, success, and failure states.
+-   Sensitive data is not leaked in responses or logs.
+-   Relevant documentation is updated.
+-   The feature works in the integrated application.
+
+For booking-related work, concurrency and conflict tests are mandatory.
+
+------------------------------------------------------------------------
+
+## 22. First implementation milestone
+
+The first coding milestone should be deliberately narrow:
+
+**Build the identity and tenant foundation before resource or booking
+features.**
+
+The initial pull request should establish:
+
+1.  Repository structure.
+2.  Django project and settings.
+3.  PostgreSQL connection.
+4.  Custom User model.
+5.  Institution model.
+6.  InstitutionMembership model and role choices.
+7.  Initial migrations.
+8.  JWT login/refresh endpoints.
+9.  A `GET /api/v1/users/me/` endpoint exposing safe identity and
+    membership context.
+10. Tests proving users cannot access unauthorised institution data.
+
+Do not start by building dashboards or booking screens against
+placeholder permissions. Those screens will otherwise encode assumptions
+that the backend may later reject.
+
+------------------------------------------------------------------------
+
+## 23. References and related project documents
+
+-   **UniSpace Project Description:** Product purpose, target users, key
+    features, and vision.
+-   **UniSpace SRS v1.0:** Functional and non-functional requirements,
+    roles, modules, database entities, success criteria, and future
+    enhancements.
+-   **UniSpace MVP Scope:** Agreed initial module list and stack:
+    Django, Django REST Framework, PostgreSQL, Simple JWT, React, Vite,
+    Axios, Material UI, Render, Vercel, and Neon.
+
+Keep this TDD aligned with the SRS. When a product decision changes,
+update the relevant requirement, decision record, model/API design, and
+tests together.
+
+------------------------------------------------------------------------
+
+**End of document --- UniSpace MVP TDD v1.0**
