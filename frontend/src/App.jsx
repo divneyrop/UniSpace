@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useAuth } from './auth/useAuth.js'
+import ResourceBrowser from './resources/ResourceBrowser.jsx'
 import './App.css'
 
 const navigationByRole = {
@@ -200,7 +201,9 @@ function Workspace() {
             </label>
           )}
 
-          {activeView === 'overview' ? (
+          {activeView === 'resources' ? (
+            <ResourceBrowser institutionId={activeInstitutionId} role={role} />
+          ) : activeView === 'overview' ? (
             <>
               <p className="eyebrow">Authenticated workspace</p>
               <h1>Hello, {user.first_name || user.email}</h1>

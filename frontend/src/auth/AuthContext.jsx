@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import api, {
   clearAuthTokens,
   getAuthTokens,
+  setActiveInstitutionContext,
   setAuthTokens,
   setSessionExpiredHandler,
 } from '../api/client.js'
@@ -22,6 +23,7 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     setSessionExpiredHandler(() => {
       clearAuthTokens()
+      setActiveInstitutionContext(null)
       setUser(null)
       setActiveInstitutionId(null)
       setError('Your session expired. Please sign in again.')
@@ -38,10 +40,13 @@ export function AuthProvider({ children }) {
     try {
       const { data: account } = await api.get('users/me/')
       setUser(account)
-      setActiveInstitutionId(account.active_institution?.id ?? null)
+      const activeInstitutionId = account.active_institution?.id ?? null
+      setActiveInstitutionId(activeInstitutionId)
+      setActiveInstitutionContext(activeInstitutionId)
       return account
     } catch (requestError) {
       clearAuthTokens()
+      setActiveInstitutionContext(null)
       setUser(null)
       setActiveInstitutionId(null)
       throw requestError
@@ -55,7 +60,9 @@ export function AuthProvider({ children }) {
         headers: { 'X-Institution-ID': institutionId },
       })
       setUser(account)
-      setActiveInstitutionId(account.active_institution?.id ?? null)
+      const activeInstitutionId = account.active_institution?.id ?? null
+      setActiveInstitutionId(activeInstitutionId)
+      setActiveInstitutionContext(activeInstitutionId)
       return true
     } catch (requestError) {
       setError(getAccountError(requestError))
@@ -74,6 +81,7 @@ export function AuthProvider({ children }) {
       setError('You are signed out on this device, but the server could not confirm sign-out.')
     } finally {
       clearAuthTokens()
+      setActiveInstitutionContext(null)
       setUser(null)
       setActiveInstitutionId(null)
     }

@@ -12,6 +12,7 @@ const refreshApi = axios.create({ baseURL: api.defaults.baseURL })
 
 let authTokens = null
 let refreshRequest = null
+let activeInstitutionId = null
 let onSessionExpired = () => {}
 
 export function getAuthTokens() {
@@ -26,6 +27,10 @@ export function clearAuthTokens() {
   authTokens = null
 }
 
+export function setActiveInstitutionContext(institutionId) {
+  activeInstitutionId = institutionId
+}
+
 export function setSessionExpiredHandler(handler) {
   onSessionExpired = handler
 }
@@ -33,6 +38,9 @@ export function setSessionExpiredHandler(handler) {
 api.interceptors.request.use((config) => {
   if (authTokens?.access) {
     config.headers.Authorization = `Bearer ${authTokens.access}`
+  }
+  if (activeInstitutionId && !config.headers.get('X-Institution-ID')) {
+    config.headers['X-Institution-ID'] = activeInstitutionId
   }
   return config
 })
