@@ -76,7 +76,7 @@ TEMPLATES = [
 WSGI_APPLICATION = 'config.wsgi.application'
 
 DATABASE_URL = os.environ.get('DATABASE_URL', '').strip()
-DATABASE_SSL_REQUIRE = _env_bool('DATABASE_SSL_REQUIRE', default=not DEBUG)
+DATABASE_SSL_REQUIRE = _env_bool('DATABASE_SSL_REQUIRE', default=False)
 DATABASE_CONN_MAX_AGE = int(os.environ.get('DATABASE_CONN_MAX_AGE', '600'))
 
 if DATABASE_URL:
