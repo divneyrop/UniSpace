@@ -1,6 +1,7 @@
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.test import TestCase
+from django.urls import reverse
 
 
 class UserManagerTests(TestCase):
@@ -32,3 +33,17 @@ class UserManagerTests(TestCase):
         self.assertTrue(user.is_staff)
         self.assertTrue(user.is_superuser)
         self.assertTrue(user.is_platform_admin)
+
+
+class UserAdminTests(TestCase):
+    def test_custom_user_add_page_is_available(self):
+        admin_user = get_user_model().objects.create_superuser(
+            'admin@example.edu',
+            'A-strong-test-password-2026',
+        )
+        self.client.force_login(admin_user)
+
+        response = self.client.get(reverse('admin:accounts_user_add'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('email', response.context['adminform'].form.fields)
