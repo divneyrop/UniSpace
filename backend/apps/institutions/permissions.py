@@ -1,0 +1,80 @@
+from uuid import UUID
+
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
+from rest_framework.permissions import BasePermission
+
+from .models import InstitutionMembership
+
+ACTIVE_INSTITUTION_HEADER = 'X-Institution-ID'
+
+
+def resolve_active_membership(user, institution_id=None):
+    memberships = InstitutionMembership.objects.filter(
+        user=user,
+        status=InstitutionMembership.Status.ACTIVE,
+    ).select_related('institution')
+
+    if institution_id is not None:
+        try:
+            institution_id = UUID(institution_id)
+        except ValueError:
+            return None
+        return memberships.filter(institution_id=institution_id).first()
+
+    matches = list(memberships[:2])
+    return matches[0] if len(matches) == 1 else None
+
+
+def get_active_membership(request):
+    institution_id = request.headers.get(ACTIVE_INSTITUTION_HEADER)
+    if institution_id is not None:
+        membership = resolve_active_membership(request.user, institution_id)
+        if membership is None:
+            raise NotFound('Institution not found.')
+        return membership
+
+    matches = list(
+        InstitutionMembership.objects.filter(
+            user=request.user,
+            status=InstitutionMembership.Status.ACTIVE,
+        ).select_related('institution')[:2]
+    )
+    if not matches:
+        raise PermissionDenied('An active institution membership is required.')
+    if len(matches) > 1:
+        raise ValidationError(
+            {ACTIVE_INSTITUTION_HEADER: 'Select an institution you belong to.'}
+        )
+    return matches[0]
+
+
+def scope_queryset_to_active_institution(
+    queryset,
+    request,
+    institution_lookup='institution_id',
+):
+    membership = get_active_membership(request)
+    return queryset.filter(**{institution_lookup: membership.institution_id})
+
+
+class HasInstitutionMembership(BasePermission):
+    def has_permission(self, request, view):
+        get_active_membership(request)
+        return True
+
+
+class HasInstitutionRole(BasePermission):
+    allowed_roles = ()
+
+    def has_permission(self, request, view):
+        membership = get_active_membership(request)
+        return membership.role in self.allowed_roles
+
+
+class IsPlatformAdmin(BasePermission):
+    def has_permission(self, request, view):
+        return bool(
+            request.user
+            and request.user.is_authenticated
+            and request.user.is_platform_admin
+        )
