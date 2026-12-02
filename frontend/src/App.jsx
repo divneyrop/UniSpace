@@ -1,122 +1,245 @@
 import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
+import { useAuth } from './auth/useAuth.js'
 import './App.css'
 
-function App() {
-  const [count, setCount] = useState(0)
+const navigationByRole = {
+  institution_admin: [
+    { id: 'resources', label: 'Resource management' },
+    { id: 'bookings', label: 'Booking approvals' },
+    { id: 'institution', label: 'Institution settings' },
+  ],
+  campus_manager: [
+    { id: 'resources', label: 'Campus resources' },
+    { id: 'bookings', label: 'Booking approvals' },
+  ],
+  lecturer: [
+    { id: 'resources', label: 'Browse resources' },
+    { id: 'bookings', label: 'My bookings' },
+  ],
+  student: [
+    { id: 'resources', label: 'Browse resources' },
+    { id: 'bookings', label: 'My bookings' },
+  ],
+}
+
+const roleLabels = {
+  institution_admin: 'Institution admin',
+  campus_manager: 'Campus manager',
+  lecturer: 'Lecturer',
+  student: 'Student',
+}
+
+function getErrorMessage(error) {
+  if (error.response?.status === 401) {
+    return 'Unable to sign in. Check your email and password.'
+  }
+  if (!error.response) {
+    return 'Could not reach UniSpace. Check that the backend is running.'
+  }
+  return 'Could not load your account. Please try again.'
+}
+
+function LoginForm() {
+  const { error: authError, login } = useAuth()
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
+
+  async function handleSubmit(event) {
+    event.preventDefault()
+    setError('')
+    setIsSubmitting(true)
+
+    try {
+      await login({ email, password })
+    } catch (requestError) {
+      setError(getErrorMessage(requestError))
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
+    <main className="login-page">
+      <section className="login-card" aria-labelledby="login-title">
+        <p className="eyebrow">Campus resource management</p>
+        <h1 id="login-title">Welcome to UniSpace</h1>
+        <p className="login-intro">Sign in with your institutional account.</p>
+
+        <form className="login-form" onSubmit={handleSubmit}>
+          <label htmlFor="email">Institutional email</label>
+          <input
+            autoComplete="username"
+            id="email"
+            name="email"
+            onChange={(event) => setEmail(event.target.value)}
+            required
+            type="email"
+            value={email}
+          />
+
+          <label htmlFor="password">Password</label>
+          <input
+            autoComplete="current-password"
+            id="password"
+            name="password"
+            onChange={(event) => setPassword(event.target.value)}
+            required
+            type="password"
+            value={password}
+          />
+
+          {(error || authError) && (
+            <p className="form-error" role="alert">
+              {error || authError}
+            </p>
+          )}
+
+          <button className="primary-button" disabled={isSubmitting} type="submit">
+            {isSubmitting ? 'Signing in…' : 'Sign in'}
+          </button>
+        </form>
+        <p className="security-note">Your sign-in is verified by UniSpace.</p>
       </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+    </main>
   )
+}
+
+function Workspace() {
+  const { activeInstitutionId, error, logout, selectInstitution, user } = useAuth()
+  const [activeView, setActiveView] = useState('overview')
+  const [isLoggingOut, setIsLoggingOut] = useState(false)
+
+  const activeMembership = user.memberships.find(
+    (membership) =>
+      membership.institution.id === activeInstitutionId &&
+      membership.status === 'active',
+  )
+  const activeMemberships = user.memberships.filter(
+    (membership) => membership.status === 'active',
+  )
+  const role = activeMembership?.role
+  const navigation = navigationByRole[role] ?? []
+  const selectedNavigationItem = navigation.find((item) => item.id === activeView)
+
+  async function handleInstitutionChange(event) {
+    setActiveView('overview')
+    await selectInstitution(event.target.value)
+  }
+
+  async function handleLogout() {
+    setIsLoggingOut(true)
+    try {
+      await logout()
+    } finally {
+      setIsLoggingOut(false)
+    }
+  }
+
+  return (
+    <main className="workspace">
+      <header className="topbar">
+        <a className="brand" href="#overview" onClick={() => setActiveView('overview')}>
+          UniSpace
+        </a>
+        <div className="account-actions">
+          <span>{user.email}</span>
+          <button className="text-button" disabled={isLoggingOut} onClick={handleLogout} type="button">
+            {isLoggingOut ? 'Signing out…' : 'Sign out'}
+          </button>
+        </div>
+      </header>
+
+      <div className="workspace-layout">
+        <aside className="sidebar">
+          <p className="eyebrow">Workspace</p>
+          <nav aria-label="Main navigation">
+            <button
+              aria-current={activeView === 'overview' ? 'page' : undefined}
+              className={activeView === 'overview' ? 'nav-item active' : 'nav-item'}
+              onClick={() => setActiveView('overview')}
+              type="button"
+            >
+              Overview
+            </button>
+            {navigation.map((item) => (
+              <button
+                aria-current={activeView === item.id ? 'page' : undefined}
+                className={activeView === item.id ? 'nav-item active' : 'nav-item'}
+                key={item.id}
+                onClick={() => setActiveView(item.id)}
+                type="button"
+              >
+                {item.label}
+              </button>
+            ))}
+          </nav>
+          {activeMembership && (
+            <div className="role-badge">{roleLabels[role] ?? role}</div>
+          )}
+        </aside>
+
+        <section className="content" aria-live="polite">
+          {error && <p className="notice error-notice" role="alert">{error}</p>}
+
+          {activeMemberships.length > 1 && (
+            <label className="institution-picker">
+              <span>Active institution</span>
+              <select onChange={handleInstitutionChange} value={activeInstitutionId ?? ''}>
+                <option disabled value="">Select an institution</option>
+                {activeMemberships.map((membership) => (
+                  <option
+                    key={membership.institution.id}
+                    value={membership.institution.id}
+                  >
+                    {membership.institution.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
+          {activeView === 'overview' ? (
+            <>
+              <p className="eyebrow">Authenticated workspace</p>
+              <h1>Hello, {user.first_name || user.email}</h1>
+              <p className="content-intro">
+                Your account details were loaded from the UniSpace API.
+              </p>
+              {activeMembership ? (
+                <div className="summary-card">
+                  <span className="summary-label">Active institution</span>
+                  <strong>{activeMembership.institution.name}</strong>
+                  <span>{roleLabels[role] ?? role}</span>
+                </div>
+              ) : (
+                <div className="notice">
+                  {activeMemberships.length
+                    ? 'Select an active institution to load your role-specific workspace.'
+                    : 'Your account does not have an active institution membership.'}
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              <p className="eyebrow">Role-aware navigation</p>
+              <h1>{selectedNavigationItem?.label}</h1>
+              <p className="content-intro">
+                This section will be connected when its backend API is available.
+              </p>
+            </>
+          )}
+        </section>
+      </div>
+    </main>
+  )
+}
+
+function App() {
+  const { user } = useAuth()
+
+  return user ? <Workspace /> : <LoginForm />
 }
 
 export default App
