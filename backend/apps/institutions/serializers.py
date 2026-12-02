@@ -1,0 +1,231 @@
+from rest_framework import serializers
+from rest_framework.exceptions import NotFound
+
+from .models import Building, Campus, InstitutionMembership, MembershipCampus
+from .permissions import can_access_campus, get_active_membership
+
+
+class RejectManagedInputMixin:
+    managed_input_fields = {
+        'campus_name',
+        'created_at',
+        'id',
+        'institution_id',
+        'membership_role',
+        'owner',
+        'role',
+        'status',
+        'updated_at',
+        'user_email',
+    }
+
+    def to_internal_value(self, data):
+        supplied_fields = self.managed_input_fields.intersection(data)
+        if supplied_fields:
+            raise serializers.ValidationError(
+                {
+                    field: 'This field is managed by the server.'
+                    for field in sorted(supplied_fields)
+                }
+            )
+        return super().to_internal_value(data)
+
+
+class CampusSerializer(RejectManagedInputMixin, serializers.ModelSerializer):
+    institution_id = serializers.UUIDField(read_only=True)
+    code = serializers.CharField(required=False, allow_blank=True, max_length=32)
+
+    class Meta:
+        model = Campus
+        fields = [
+            'id',
+            'institution_id',
+            'name',
+            'code',
+            'location',
+            'status',
+            'created_at',
+            'updated_at',
+        ]
+        read_only_fields = ['id', 'institution_id', 'status', 'created_at', 'updated_at']
+        validators = []
+
+    def validate(self, attrs):
+        code = attrs.get('code')
+        if code:
+            membership = get_active_membership(self.context['request'])
+            campuses = Campus.objects.filter(
+                institution_id=membership.institution_id,
+                code=code,
+            )
+            if self.instance is not None:
+                campuses = campuses.exclude(pk=self.instance.pk)
+            if campuses.exists():
+                raise serializers.ValidationError(
+                    {'code': 'A campus with this code already exists.'}
+                )
+        return attrs
+
+
+class InstitutionMembershipSummarySerializer(serializers.ModelSerializer):
+    institution_id = serializers.UUIDField(read_only=True)
+    user_email = serializers.EmailField(source='user.email', read_only=True)
+    first_name = serializers.CharField(source='user.first_name', read_only=True)
+    last_name = serializers.CharField(source='user.last_name', read_only=True)
+    campus_assignments = serializers.SerializerMethodField()
+
+    class Meta:
+        model = InstitutionMembership
+        fields = [
+            'id',
+            'institution_id',
+            'user_email',
+            'first_name',
+            'last_name',
+            'role',
+            'status',
+            'joined_at',
+            'campus_assignments',
+        ]
+        read_only_fields = fields
+
+    def get_campus_assignments(self, membership):
+        return [
+            {
+                'id': str(assignment.campus_id),
+                'name': assignment.campus.name,
+                'status': assignment.campus.status,
+            }
+            for assignment in membership.campus_assignments.all()
+        ]
+
+
+class BuildingSerializer(RejectManagedInputMixin, serializers.ModelSerializer):
+    code = serializers.CharField(required=False, allow_blank=True, max_length=32)
+    campus_id = serializers.PrimaryKeyRelatedField(
+        queryset=Campus.objects.all(),
+        source='campus',
+    )
+    institution_id = serializers.UUIDField(
+        source='campus.institution_id',
+        read_only=True,
+    )
+
+    class Meta:
+        model = Building
+        fields = [
+            'id',
+            'institution_id',
+            'campus_id',
+            'name',
+            'code',
+            'description',
+            'status',
+            'created_at',
+            'updated_at',
+        ]
+        read_only_fields = [
+            'id',
+            'institution_id',
+            'status',
+            'created_at',
+            'updated_at',
+        ]
+        validators = []
+
+    def get_fields(self):
+        fields = super().get_fields()
+        if self.instance is not None:
+            fields['campus_id'].read_only = True
+        return fields
+
+    def validate_campus_id(self, campus):
+        membership = get_active_membership(self.context['request'])
+        if not can_access_campus(membership, campus):
+            raise NotFound('Campus not found.')
+        if campus.status != Campus.Status.ACTIVE:
+            raise serializers.ValidationError('Buildings require an active campus.')
+        return campus
+
+    def validate(self, attrs):
+        code = attrs.get('code')
+        if code:
+            campus = attrs.get('campus', getattr(self.instance, 'campus', None))
+            buildings = Building.objects.filter(campus=campus, code=code)
+            if self.instance is not None:
+                buildings = buildings.exclude(pk=self.instance.pk)
+            if buildings.exists():
+                raise serializers.ValidationError(
+                    {'code': 'A building with this code already exists on this campus.'}
+                )
+        return attrs
+
+    def to_internal_value(self, data):
+        if self.instance is not None and 'campus_id' in data:
+            raise serializers.ValidationError(
+                {'campus_id': 'A building cannot be moved to another campus.'}
+            )
+        return super().to_internal_value(data)
+
+
+class CampusAssignmentSerializer(RejectManagedInputMixin, serializers.ModelSerializer):
+    membership_id = serializers.PrimaryKeyRelatedField(
+        queryset=InstitutionMembership.objects.all(),
+        source='membership',
+    )
+    campus_id = serializers.PrimaryKeyRelatedField(
+        queryset=Campus.objects.all(),
+        source='campus',
+    )
+    user_email = serializers.EmailField(source='membership.user.email', read_only=True)
+    membership_role = serializers.CharField(source='membership.role', read_only=True)
+    campus_name = serializers.CharField(source='campus.name', read_only=True)
+
+    class Meta:
+        model = MembershipCampus
+        fields = [
+            'id',
+            'membership_id',
+            'user_email',
+            'membership_role',
+            'campus_id',
+            'campus_name',
+            'created_at',
+        ]
+        read_only_fields = [
+            'id',
+            'user_email',
+            'membership_role',
+            'campus_name',
+            'created_at',
+        ]
+
+    def get_fields(self):
+        fields = super().get_fields()
+        request = self.context.get('request')
+        if request is not None:
+            active_membership = get_active_membership(request)
+            fields['membership_id'].queryset = InstitutionMembership.objects.filter(
+                institution_id=active_membership.institution_id,
+            )
+            fields['campus_id'].queryset = Campus.objects.filter(
+                institution_id=active_membership.institution_id,
+            )
+        return fields
+
+    def validate(self, attrs):
+        membership = attrs['membership']
+        campus = attrs['campus']
+        if membership.institution_id != campus.institution_id:
+            raise serializers.ValidationError(
+                'Campus and membership must belong to the same institution.'
+            )
+        if membership.role != InstitutionMembership.Role.CAMPUS_MANAGER:
+            raise serializers.ValidationError(
+                {'membership_id': 'Only Campus Managers can receive campus assignments.'}
+            )
+        if membership.status != InstitutionMembership.Status.ACTIVE:
+            raise serializers.ValidationError(
+                {'membership_id': 'Only active memberships can receive assignments.'}
+            )
+        return attrs

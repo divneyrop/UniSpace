@@ -1,7 +1,9 @@
 import uuid
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
+from django.db.models import Q
 
 
 class Institution(models.Model):
@@ -64,3 +66,130 @@ class InstitutionMembership(models.Model):
 
     def __str__(self):
         return f'{self.user} - {self.institution} ({self.get_role_display()})'
+
+
+class Campus(models.Model):
+    class Status(models.TextChoices):
+        ACTIVE = 'active', 'Active'
+        INACTIVE = 'inactive', 'Inactive'
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    institution = models.ForeignKey(
+        Institution,
+        on_delete=models.PROTECT,
+        related_name='campuses',
+    )
+    name = models.CharField(max_length=255)
+    code = models.CharField(max_length=32, blank=True)
+    location = models.CharField(max_length=255, blank=True)
+    status = models.CharField(
+        max_length=16,
+        choices=Status.choices,
+        default=Status.ACTIVE,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['name']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['institution', 'code'],
+                condition=~Q(code=''),
+                name='campus_inst_code_uniq',
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=['institution', 'status'],
+                name='campus_inst_status_idx',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.name} ({self.institution})'
+
+
+class Building(models.Model):
+    class Status(models.TextChoices):
+        ACTIVE = 'active', 'Active'
+        INACTIVE = 'inactive', 'Inactive'
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    campus = models.ForeignKey(
+        Campus,
+        on_delete=models.PROTECT,
+        related_name='buildings',
+    )
+    name = models.CharField(max_length=255)
+    code = models.CharField(max_length=32, blank=True)
+    description = models.TextField(blank=True)
+    status = models.CharField(
+        max_length=16,
+        choices=Status.choices,
+        default=Status.ACTIVE,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['name']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['campus', 'code'],
+                condition=~Q(code=''),
+                name='building_campus_code_uniq',
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=['campus', 'status'],
+                name='building_camp_status_idx',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.name} ({self.campus})'
+
+
+class MembershipCampus(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    membership = models.ForeignKey(
+        InstitutionMembership,
+        on_delete=models.CASCADE,
+        related_name='campus_assignments',
+    )
+    campus = models.ForeignKey(
+        Campus,
+        on_delete=models.PROTECT,
+        related_name='membership_assignments',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['campus__name']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['membership', 'campus'],
+                name='membership_campus_uniq',
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=['campus', 'membership'],
+                name='campus_member_idx',
+            ),
+        ]
+
+    def clean(self):
+        if (
+            self.membership_id
+            and self.campus_id
+            and self.membership.institution_id != self.campus.institution_id
+        ):
+            raise ValidationError(
+                {'campus': 'Campus and membership must belong to the same institution.'}
+            )
+
+    def __str__(self):
+        return f'{self.membership} - {self.campus}'
