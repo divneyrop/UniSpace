@@ -1818,6 +1818,28 @@ phase. Do not silently convert assumptions into product policy.
                     customers?                  contracts and compliance  
   -----------------------------------------------------------------------------------------
 
+### Phase 1 decisions for the MVP
+
+The following starting decisions are confirmed for the first implementation:
+
+- **D-01:** A user may belong to multiple institutions.
+- **D-02:** A user has one role per institution membership. Staff/Lecturer uses
+  the existing Lecturer role; a separate Staff role is out of MVP scope.
+- **D-03:** Self-registration is disabled. Institution users are provisioned
+  by an authorised administrator; invitation acceptance is required before
+  membership activation. The Super Admin creates institutions and provisions
+  the first Institution Admin.
+- **D-04:** Users authenticate with email and password. A user with multiple
+  active memberships selects context with the `X-Institution-ID` request
+  header; the server validates it against active memberships. SSO is deferred.
+- **D-05:** Students and Lecturers may operate across their institution unless
+  a future policy limits them. Campus Managers must be limited to assigned
+  campuses when campus assignments are implemented in Phase 2.
+- **D-17:** Password recovery will use Django's time-limited, single-use
+  email-reset flow with generic responses. Email delivery must be configured
+  before production; recovery endpoints are not part of this initial login
+  slice.
+
 ------------------------------------------------------------------------
 
 ## 20. Explicit MVP exclusions and guardrails

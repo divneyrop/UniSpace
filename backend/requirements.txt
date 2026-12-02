@@ -1,31 +1,16 @@
-# Django Core
+# Django API
 Django==5.2.6
 djangorestframework==3.16.1
-
-# Authentication
 djangorestframework-simplejwt==5.5.1
-
-# Database
-psycopg[binary]==3.2.10
-
-# Filtering & Search
-django-filter==25.1
-
-# Environment Variables
-python-decouple==3.8
-
-# CORS
 django-cors-headers==4.8.0
-
-# API Documentation
+django-filter==25.1
 drf-spectacular==0.28.0
 
-# Utilities
-Pillow==11.3.0
+# Configuration and PostgreSQL
+dj-database-url==3.1.2
+python-dotenv==1.2.4
+psycopg[binary]==3.2.10
 
-# Development
-ipython==9.4.0
-
-# Production
+# Production server and static files
 gunicorn==23.0.0
 whitenoise==6.11.0
