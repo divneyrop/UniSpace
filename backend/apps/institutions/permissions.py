@@ -3,7 +3,7 @@ from uuid import UUID
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.permissions import SAFE_METHODS, BasePermission
 
-from .models import Campus, InstitutionMembership, MembershipCampus
+from .models import Campus, Institution, InstitutionMembership, MembershipCampus
 
 ACTIVE_INSTITUTION_HEADER = 'X-Institution-ID'
 
@@ -12,6 +12,7 @@ def resolve_active_membership(user, institution_id=None):
     memberships = InstitutionMembership.objects.filter(
         user=user,
         status=InstitutionMembership.Status.ACTIVE,
+        institution__status=Institution.Status.ACTIVE,
     ).select_related('institution')
 
     if institution_id is not None:
@@ -37,6 +38,7 @@ def get_active_membership(request):
         InstitutionMembership.objects.filter(
             user=request.user,
             status=InstitutionMembership.Status.ACTIVE,
+            institution__status=Institution.Status.ACTIVE,
         ).select_related('institution')[:2]
     )
     if not matches:

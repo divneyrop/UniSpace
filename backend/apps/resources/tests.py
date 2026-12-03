@@ -32,8 +32,14 @@ class ResourceApiTests(TestCase):
             'student@example.edu',
             'test-password',
         )
-        self.first_institution = Institution.objects.create(name='First University')
-        self.second_institution = Institution.objects.create(name='Second University')
+        self.first_institution = Institution.objects.create(
+            name='First University',
+            status=Institution.Status.ACTIVE,
+        )
+        self.second_institution = Institution.objects.create(
+            name='Second University',
+            status=Institution.Status.ACTIVE,
+        )
         self.manager_membership = InstitutionMembership.objects.create(
             user=self.manager,
             institution=self.first_institution,
@@ -244,6 +250,20 @@ class ResourceApiTests(TestCase):
 
         self.assertEqual(response.status_code, 403)
         self.assertFalse(Resource.objects.filter(name='Unauthorized Room').exists())
+
+    def test_platform_superuser_without_membership_has_no_tenant_api_access(self):
+        platform_admin = get_user_model().objects.create_superuser(
+            'platform-admin@example.edu',
+            'test-password',
+        )
+        self.client.force_authenticate(platform_admin)
+
+        response = self.client.get(
+            reverse('resource-list'),
+            **self.institution_header(),
+        )
+
+        self.assertEqual(response.status_code, 404)
 
     def test_resource_cannot_be_moved_or_have_status_changed_by_patch(self):
         self.client.force_authenticate(self.manager)

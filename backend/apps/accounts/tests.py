@@ -107,7 +107,10 @@ class AuthenticationApiTests(TestCase):
         self.assertEqual(response.status_code, 401)
 
     def test_me_requires_authentication_and_returns_membership_context(self):
-        institution = Institution.objects.create(name='Example University')
+        institution = Institution.objects.create(
+            name='Example University',
+            status=Institution.Status.ACTIVE,
+        )
         membership = InstitutionMembership.objects.create(
             user=self.user,
             institution=institution,
@@ -127,7 +130,10 @@ class AuthenticationApiTests(TestCase):
         self.assertEqual(response.data['memberships'][0]['campus_assignments'], [])
 
     def test_me_includes_assigned_campuses(self):
-        institution = Institution.objects.create(name='Example University')
+        institution = Institution.objects.create(
+            name='Example University',
+            status=Institution.Status.ACTIVE,
+        )
         membership = InstitutionMembership.objects.create(
             user=self.user,
             institution=institution,
@@ -154,8 +160,14 @@ class AuthenticationApiTests(TestCase):
 
     def test_me_requires_selection_when_user_has_multiple_institutions(self):
         institutions = [
-            Institution.objects.create(name='First University'),
-            Institution.objects.create(name='Second University'),
+            Institution.objects.create(
+                name='First University',
+                status=Institution.Status.ACTIVE,
+            ),
+            Institution.objects.create(
+                name='Second University',
+                status=Institution.Status.ACTIVE,
+            ),
         ]
         for institution in institutions:
             InstitutionMembership.objects.create(
@@ -269,7 +281,10 @@ class AuthenticationApiTests(TestCase):
         self.assertEqual(response.status_code, 403)
 
     def test_me_does_not_allow_self_role_updates(self):
-        institution = Institution.objects.create(name='Example University')
+        institution = Institution.objects.create(
+            name='Example University',
+            status=Institution.Status.ACTIVE,
+        )
         membership = InstitutionMembership.objects.create(
             user=self.user,
             institution=institution,

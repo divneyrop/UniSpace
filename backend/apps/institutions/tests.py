@@ -50,8 +50,14 @@ class InstitutionMembershipTests(TestCase):
 class InstitutionPermissionTests(TestCase):
     def setUp(self):
         self.user = get_user_model().objects.create_user('person@example.edu', 'test-password')
-        self.first = Institution.objects.create(name='First University')
-        self.second = Institution.objects.create(name='Second University')
+        self.first = Institution.objects.create(
+            name='First University',
+            status=Institution.Status.ACTIVE,
+        )
+        self.second = Institution.objects.create(
+            name='Second University',
+            status=Institution.Status.ACTIVE,
+        )
         self.first_membership = InstitutionMembership.objects.create(
             user=self.user,
             institution=self.first,
@@ -94,6 +100,21 @@ class InstitutionPermissionTests(TestCase):
 
         with self.assertRaises(NotFound):
             get_active_membership(request)
+
+    def test_pending_and_suspended_institutions_cannot_resolve_active_membership(self):
+        request = self.factory.get(
+            '/api/v1/resources/',
+            HTTP_X_INSTITUTION_ID=str(self.first.id),
+        )
+        request.user = self.user
+
+        for status in (Institution.Status.PENDING, Institution.Status.SUSPENDED):
+            with self.subTest(status=status):
+                self.first.status = status
+                self.first.save(update_fields=['status'])
+
+                with self.assertRaises(NotFound):
+                    get_active_membership(request)
 
     def test_queryset_scope_excludes_other_institutions(self):
         request = self.factory.get(
@@ -158,8 +179,14 @@ class InstitutionPermissionTests(TestCase):
 class MembershipCampusModelTests(TestCase):
     def test_assignment_must_match_membership_institution(self):
         user = get_user_model().objects.create_user('manager@example.edu', 'test-password')
-        first = Institution.objects.create(name='First University')
-        second = Institution.objects.create(name='Second University')
+        first = Institution.objects.create(
+            name='First University',
+            status=Institution.Status.ACTIVE,
+        )
+        second = Institution.objects.create(
+            name='Second University',
+            status=Institution.Status.ACTIVE,
+        )
         membership = InstitutionMembership.objects.create(
             user=user,
             institution=first,
@@ -191,8 +218,14 @@ class InstitutionHierarchyApiTests(TestCase):
             'student@example.edu',
             'test-password',
         )
-        self.first_institution = Institution.objects.create(name='First University')
-        self.second_institution = Institution.objects.create(name='Second University')
+        self.first_institution = Institution.objects.create(
+            name='First University',
+            status=Institution.Status.ACTIVE,
+        )
+        self.second_institution = Institution.objects.create(
+            name='Second University',
+            status=Institution.Status.ACTIVE,
+        )
         self.manager_membership = InstitutionMembership.objects.create(
             user=self.manager,
             institution=self.first_institution,
@@ -250,6 +283,20 @@ class InstitutionHierarchyApiTests(TestCase):
         )
         self.assertEqual(unassigned_detail.status_code, 404)
         self.assertEqual(cross_tenant_detail.status_code, 404)
+
+    def test_pending_and_suspended_institutions_deny_tenant_api_access(self):
+        self.client.force_authenticate(self.admin)
+        url = reverse('campus-list')
+
+        for status in (Institution.Status.PENDING, Institution.Status.SUSPENDED):
+            with self.subTest(status=status):
+                self.first_institution.status = status
+                self.first_institution.save(update_fields=['status'])
+                response = self.client.get(
+                    url,
+                    HTTP_X_INSTITUTION_ID=str(self.first_institution.id),
+                )
+                self.assertEqual(response.status_code, 404)
 
     def test_institution_admin_create_derives_tenant_and_rejects_managed_fields(self):
         self.client.force_authenticate(self.admin)
