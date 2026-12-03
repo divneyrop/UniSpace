@@ -501,6 +501,71 @@
   font-size: 14px;
 }
 
+.invitation-management > h1 {
+  margin: 8px 0 10px;
+  font-size: clamp(30px, 5vw, 40px);
+  font-weight: 650;
+  letter-spacing: -1.5px;
+  line-height: 1.15;
+}
+
+.invitation-create,
+.invitation-list-section {
+  margin-top: 20px;
+}
+
+.invitation-create h2,
+.invitation-list-section h2 {
+  margin: 0 0 14px;
+  color: #293a52;
+  font-size: 16px;
+}
+
+.invitation-list {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.invitation-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-top: 1px solid #e6ebf2;
+}
+
+.invitation-list li > div:first-child {
+  display: grid;
+  gap: 4px;
+  color: #394a62;
+  font-size: 13px;
+}
+
+.invitation-list small {
+  color: #77859a;
+  font-size: 11px;
+}
+
+.invitation-actions,
+.invitation-mode {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.invitation-mode {
+  margin-top: 22px;
+}
+
+.invitation-mode .selected {
+  border-color: #245db0;
+  background: #edf3fc;
+}
+
 .management-form .secondary-button,
 .assignment-form .secondary-button {
   justify-self: start;
@@ -593,6 +658,16 @@
   .management-grid,
   .assignment-form {
     grid-template-columns: 1fr;
+  }
+
+  .invitation-list li {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .invitation-mode {
+    align-items: stretch;
+    flex-direction: column;
   }
 
   .filter-search {

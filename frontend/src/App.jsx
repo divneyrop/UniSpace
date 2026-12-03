@@ -1,16 +1,20 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useAuth } from './auth/useAuth.js'
+import InvitationAcceptance from './invitations/InvitationAcceptance.jsx'
+import InvitationManagementPanel from './invitations/InvitationManagementPanel.jsx'
 import ResourceBrowser from './resources/ResourceBrowser.jsx'
 import './App.css'
 
 const navigationByRole = {
   institution_admin: [
     { id: 'resources', label: 'Resource management' },
+    { id: 'invitations', label: 'Invitations' },
     { id: 'bookings', label: 'Booking approvals' },
     { id: 'institution', label: 'Institution settings' },
   ],
   campus_manager: [
     { id: 'resources', label: 'Campus resources' },
+    { id: 'invitations', label: 'Invitations' },
     { id: 'bookings', label: 'Booking approvals' },
   ],
   lecturer: [
@@ -38,6 +42,10 @@ function getErrorMessage(error) {
     return 'Could not reach UniSpace. Check that the backend is running.'
   }
   return 'Could not load your account. Please try again.'
+}
+
+function getInvitationToken() {
+  return new URLSearchParams(window.location.hash.slice(1)).get('invite')
 }
 
 function LoginForm() {
@@ -203,6 +211,12 @@ function Workspace() {
 
           {activeView === 'resources' ? (
             <ResourceBrowser institutionId={activeInstitutionId} role={role} />
+          ) : activeView === 'invitations' ? (
+            <InvitationManagementPanel
+              key={`${activeInstitutionId}:${role}`}
+              institutionId={activeInstitutionId}
+              role={role}
+            />
           ) : activeView === 'overview' ? (
             <>
               <p className="eyebrow">Authenticated workspace</p>
@@ -241,7 +255,34 @@ function Workspace() {
 
 function App() {
   const { user } = useAuth()
+  const [invitationToken, setInvitationToken] = useState(getInvitationToken)
 
+  useEffect(() => {
+    function updateInvitationToken() {
+      setInvitationToken(getInvitationToken())
+    }
+
+    window.addEventListener('hashchange', updateInvitationToken)
+    return () => window.removeEventListener('hashchange', updateInvitationToken)
+  }, [])
+
+  function continueToSignIn() {
+    window.history.replaceState(
+      null,
+      '',
+      `${window.location.pathname}${window.location.search}`,
+    )
+    setInvitationToken(null)
+  }
+
+  if (invitationToken) {
+    return (
+      <InvitationAcceptance
+        onContinue={continueToSignIn}
+        token={invitationToken}
+      />
+    )
+  }
   return user ? <Workspace /> : <LoginForm />
 }
 
