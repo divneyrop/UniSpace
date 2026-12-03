@@ -10,6 +10,11 @@ from .views import (
     CampusAssignmentListCreateView,
     CampusDetailView,
     CampusDeactivateView,
+    InstitutionInvitationAcceptView,
+    InstitutionInvitationPreviewView,
+    InstitutionInvitationResendView,
+    InstitutionInvitationRevokeView,
+    InstitutionInvitationListCreateView,
     InstitutionMembershipListView,
     CampusListCreateView,
 )
@@ -50,4 +55,29 @@ urlpatterns = [
         name='campus-assignment-detail',
     ),
     path('memberships/', InstitutionMembershipListView.as_view(), name='membership-list'),
+    path(
+        'invitations/',
+        InstitutionInvitationListCreateView.as_view(),
+        name='invitation-list',
+    ),
+    path(
+        'invitations/<uuid:pk>/resend/',
+        InstitutionInvitationResendView.as_view(),
+        name='invitation-resend',
+    ),
+    path(
+        'invitations/<uuid:pk>/revoke/',
+        InstitutionInvitationRevokeView.as_view(),
+        name='invitation-revoke',
+    ),
+    path(
+        'invitations/preview/',
+        InstitutionInvitationPreviewView.as_view(),
+        name='invitation-preview',
+    ),
+    path(
+        'invitations/accept/',
+        InstitutionInvitationAcceptView.as_view(),
+        name='invitation-accept',
+    ),
 ]

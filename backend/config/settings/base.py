@@ -135,6 +135,17 @@ EMAIL_BACKEND = os.environ.get(
     'EMAIL_BACKEND',
     'django.core.mail.backends.console.EmailBackend',
 )
+DEFAULT_FROM_EMAIL = os.environ.get(
+    'DEFAULT_FROM_EMAIL',
+    'UniSpace <no-reply@localhost>',
+)
+FRONTEND_BASE_URL = os.environ.get(
+    'FRONTEND_BASE_URL',
+    'http://localhost:5173',
+).strip().rstrip('/')
+INVITATION_EXPIRY_DAYS = int(os.environ.get('INVITATION_EXPIRY_DAYS', '7'))
+if INVITATION_EXPIRY_DAYS < 1:
+    raise ImproperlyConfigured('INVITATION_EXPIRY_DAYS must be at least 1.')
 
 REST_FRAMEWORK = {
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',

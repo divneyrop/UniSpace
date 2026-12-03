@@ -1,9 +1,27 @@
 from django_filters.rest_framework import DjangoFilterBackend
+from django.db.models import OuterRef, Subquery
 from rest_framework import generics
 from rest_framework.filters import OrderingFilter, SearchFilter
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.exceptions import NotFound, PermissionDenied
+from rest_framework.response import Response
+from rest_framework.views import APIView
 
-from .models import Building, Campus, InstitutionMembership, MembershipCampus
+from .invitations import (
+    InvitationExpired,
+    accept_invitation,
+    expire_invitations,
+    get_invitation_for_token,
+    resend_invitation,
+    revoke_invitation,
+)
+from .models import (
+    Building,
+    Campus,
+    InstitutionInvitation,
+    InstitutionMembership,
+    MembershipCampus,
+)
 from .mixins import InstitutionAndCampusScopedQuerysetMixin, StatusActionMixin
 from .permissions import (
     CanManageCampusAssignments,
@@ -12,9 +30,12 @@ from .permissions import (
     get_active_membership,
 )
 from .serializers import (
+    AcceptInstitutionInvitationSerializer,
     BuildingSerializer,
     CampusAssignmentSerializer,
     CampusSerializer,
+    InstitutionInvitationSerializer,
+    InstitutionInvitationTokenSerializer,
     InstitutionMembershipSummarySerializer,
 )
 
@@ -148,3 +169,133 @@ class InstitutionMembershipListView(
     filterset_fields = ['role', 'status']
     ordering_fields = ['joined_at', 'user__email']
     search_fields = ['user__email', 'user__first_name', 'user__last_name']
+
+
+def _invitation_queryset_for_request(request):
+    membership = get_active_membership(request)
+    queryset = InstitutionInvitation.objects.filter(
+        institution_id=membership.institution_id,
+    )
+
+    if membership.role == InstitutionMembership.Role.CAMPUS_MANAGER:
+        assigned_campuses = MembershipCampus.objects.filter(
+            membership=membership,
+            campus__institution_id=membership.institution_id,
+        ).values('campus_id')
+        unassigned_campuses = Campus.objects.exclude(pk__in=assigned_campuses)
+        invitations_with_unassigned_campuses = InstitutionInvitation.objects.filter(
+            pk=OuterRef('pk'),
+            campuses__in=unassigned_campuses,
+        ).values('pk')
+        queryset = queryset.filter(
+            role__in=[
+                InstitutionMembership.Role.STUDENT,
+                InstitutionMembership.Role.LECTURER,
+            ],
+            campuses__in=assigned_campuses,
+        ).exclude(
+            pk__in=Subquery(invitations_with_unassigned_campuses),
+        )
+    elif membership.role != InstitutionMembership.Role.INSTITUTION_ADMIN:
+        raise PermissionDenied('You cannot manage invitations for this institution.')
+
+    queryset = queryset.distinct()
+    expire_invitations(queryset)
+    return queryset.select_related(
+        'institution',
+        'invited_by_membership__user',
+        'accepted_by',
+        'revoked_by',
+    ).prefetch_related('campuses')
+
+
+class InstitutionInvitationListCreateView(generics.ListCreateAPIView):
+    serializer_class = InstitutionInvitationSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return _invitation_queryset_for_request(self.request)
+
+
+class InstitutionInvitationActionView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get_invitation(self, request, pk):
+        try:
+            return _invitation_queryset_for_request(request).get(pk=pk)
+        except InstitutionInvitation.DoesNotExist as error:
+            raise NotFound('Invitation not found.') from error
+
+
+class InstitutionInvitationResendView(InstitutionInvitationActionView):
+    def post(self, request, pk):
+        invitation = self.get_invitation(request, pk)
+        invitation = resend_invitation(
+            invitation=invitation,
+            actor=request.user,
+        )
+        if invitation is None:
+            raise InvitationExpired()
+        return Response(InstitutionInvitationSerializer(invitation).data)
+
+
+class InstitutionInvitationRevokeView(InstitutionInvitationActionView):
+    def post(self, request, pk):
+        invitation = self.get_invitation(request, pk)
+        invitation = revoke_invitation(
+            invitation=invitation,
+            actor=request.user,
+        )
+        if invitation is None:
+            raise InvitationExpired()
+        return Response(InstitutionInvitationSerializer(invitation).data)
+
+
+class InstitutionInvitationPreviewView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        serializer = InstitutionInvitationTokenSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        token = serializer.validated_data['token']
+        invitation = get_invitation_for_token(token)
+        return Response(
+            {
+                'email': invitation.email,
+                'institution': {
+                    'id': str(invitation.institution_id),
+                    'name': invitation.institution.name,
+                },
+                'role': invitation.role,
+                'role_display': invitation.get_role_display(),
+                'expires_at': invitation.expires_at,
+                'campuses': [
+                    {'id': str(campus.pk), 'name': campus.name}
+                    for campus in invitation.campuses.all()
+                ],
+            }
+        )
+
+
+class InstitutionInvitationAcceptView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        serializer = AcceptInstitutionInvitationSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        membership = accept_invitation(
+            token=serializer.validated_data['token'],
+            request_user=request.user,
+            password=serializer.validated_data.get('password'),
+            first_name=serializer.validated_data.get('first_name', ''),
+            last_name=serializer.validated_data.get('last_name', ''),
+        )
+        return Response(
+            {
+                'membership_id': str(membership.pk),
+                'institution_id': str(membership.institution_id),
+                'role': membership.role,
+                'status': membership.status,
+            },
+            status=201,
+        )

@@ -1,7 +1,14 @@
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound
 
-from .models import Building, Campus, InstitutionMembership, MembershipCampus
+from .invitations import create_invitation
+from .models import (
+    Building,
+    Campus,
+    InstitutionInvitation,
+    InstitutionMembership,
+    MembershipCampus,
+)
 from .permissions import can_access_campus, get_active_membership
 
 
@@ -229,3 +236,79 @@ class CampusAssignmentSerializer(RejectManagedInputMixin, serializers.ModelSeria
                 {'membership_id': 'Only active memberships can receive assignments.'}
             )
         return attrs
+
+
+class InvitationCampusSummarySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Campus
+        fields = ['id', 'name']
+
+
+class InstitutionInvitationSerializer(serializers.ModelSerializer):
+    campus_ids = serializers.PrimaryKeyRelatedField(
+        many=True,
+        queryset=Campus.objects.all(),
+        source='campuses',
+        required=False,
+        write_only=True,
+    )
+    campuses = InvitationCampusSummarySerializer(many=True, read_only=True)
+
+    class Meta:
+        model = InstitutionInvitation
+        fields = [
+            'id',
+            'email',
+            'role',
+            'campuses',
+            'campus_ids',
+            'status',
+            'created_at',
+            'expires_at',
+            'last_sent_at',
+            'resend_count',
+            'accepted_at',
+            'revoked_at',
+            'expired_at',
+        ]
+        read_only_fields = [
+            'id',
+            'campuses',
+            'status',
+            'created_at',
+            'expires_at',
+            'last_sent_at',
+            'resend_count',
+            'accepted_at',
+            'revoked_at',
+            'expired_at',
+        ]
+
+    def validate_email(self, value):
+        return value.strip().lower()
+
+    def create(self, validated_data):
+        campuses = validated_data.pop('campuses', [])
+        membership = get_active_membership(self.context['request'])
+        return create_invitation(
+            membership=membership,
+            email=validated_data['email'],
+            role=validated_data['role'],
+            campuses=campuses,
+        )
+
+
+class AcceptInstitutionInvitationSerializer(serializers.Serializer):
+    token = serializers.CharField(max_length=128)
+    password = serializers.CharField(
+        max_length=128,
+        required=False,
+        write_only=True,
+        trim_whitespace=False,
+    )
+    first_name = serializers.CharField(max_length=150, required=False)
+    last_name = serializers.CharField(max_length=150, required=False)
+
+
+class InstitutionInvitationTokenSerializer(serializers.Serializer):
+    token = serializers.CharField(max_length=128)

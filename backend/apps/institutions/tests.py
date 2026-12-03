@@ -1,12 +1,26 @@
+import re
+from datetime import timedelta
+
 from django.contrib.auth import get_user_model
+from django.core import mail
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
 from django.test import TestCase, override_settings
+from django.utils import timezone
 from django.urls import reverse
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.test import APIClient, APIRequestFactory
 
-from .models import Building, Campus, Institution, InstitutionMembership, MembershipCampus
+from .invitations import invitation_token_hash
+from .models import (
+    Building,
+    Campus,
+    Institution,
+    InstitutionInvitation,
+    InstitutionInvitationEvent,
+    InstitutionMembership,
+    MembershipCampus,
+)
 from .permissions import (
     HasInstitutionRole,
     get_active_membership,
@@ -545,3 +559,396 @@ class InstitutionHierarchyApiTests(TestCase):
         self.client.force_authenticate(self.student)
         forbidden = self.client.get(reverse('membership-list'), **headers)
         self.assertEqual(forbidden.status_code, 403)
+
+
+@override_settings(
+    AUTH_PASSWORD_VALIDATORS=[],
+    EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
+    FRONTEND_BASE_URL='https://app.example.test',
+    PASSWORD_HASHERS=['django.contrib.auth.hashers.MD5PasswordHasher'],
+)
+class InstitutionInvitationApiTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        mail.outbox = []
+        self.admin = get_user_model().objects.create_user(
+            'admin@example.edu',
+            'existing-password',
+        )
+        self.manager = get_user_model().objects.create_user(
+            'manager@example.edu',
+            'existing-password',
+        )
+        self.institution = Institution.objects.create(
+            name='First University',
+            status=Institution.Status.ACTIVE,
+        )
+        self.other_institution = Institution.objects.create(
+            name='Other University',
+            status=Institution.Status.ACTIVE,
+        )
+        self.admin_membership = InstitutionMembership.objects.create(
+            user=self.admin,
+            institution=self.institution,
+            role=InstitutionMembership.Role.INSTITUTION_ADMIN,
+            status=InstitutionMembership.Status.ACTIVE,
+        )
+        self.manager_membership = InstitutionMembership.objects.create(
+            user=self.manager,
+            institution=self.institution,
+            role=InstitutionMembership.Role.CAMPUS_MANAGER,
+            status=InstitutionMembership.Status.ACTIVE,
+        )
+        self.assigned_campus = Campus.objects.create(
+            institution=self.institution,
+            name='Assigned Campus',
+        )
+        self.unassigned_campus = Campus.objects.create(
+            institution=self.institution,
+            name='Unassigned Campus',
+        )
+        self.outside_campus = Campus.objects.create(
+            institution=self.other_institution,
+            name='Outside Campus',
+        )
+        MembershipCampus.objects.create(
+            membership=self.manager_membership,
+            campus=self.assigned_campus,
+        )
+        self.headers = {'HTTP_X_INSTITUTION_ID': str(self.institution.pk)}
+
+    def _create_invitation(self, email, role, *, user=None, campus_ids=None):
+        self.client.force_authenticate(user or self.admin)
+        payload = {'email': email, 'role': role}
+        if campus_ids is not None:
+            payload['campus_ids'] = [str(campus_id) for campus_id in campus_ids]
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(
+                reverse('invitation-list'),
+                payload,
+                format='json',
+                **self.headers,
+            )
+        self.assertEqual(response.status_code, 201, response.data)
+        return InstitutionInvitation.objects.get(pk=response.data['id'])
+
+    def _token_from_last_email(self):
+        match = re.search(r'#invite=([^\s]+)', mail.outbox[-1].body)
+        self.assertIsNotNone(match, mail.outbox[-1].body)
+        return match.group(1)
+
+    def test_new_user_acceptance_creates_active_membership_atomically(self):
+        invitation = self._create_invitation(
+            'new.student@example.edu',
+            InstitutionMembership.Role.STUDENT,
+            user=self.manager,
+            campus_ids=[self.assigned_campus.pk],
+        )
+        token = self._token_from_last_email()
+
+        self.assertNotEqual(invitation.token_hash, token)
+        self.assertEqual(
+            list(invitation.events.values_list('event_type', flat=True)),
+            [InstitutionInvitationEvent.Type.CREATED],
+        )
+        preview = self.client.post(
+            reverse('invitation-preview'),
+            {'token': token},
+            format='json',
+        )
+        self.client.force_authenticate(None)
+        accepted = self.client.post(
+            reverse('invitation-accept'),
+            {
+                'token': token,
+                'password': 'new-password',
+                'first_name': 'New',
+                'last_name': 'Student',
+            },
+            format='json',
+        )
+
+        self.assertEqual(preview.status_code, 200)
+        self.assertEqual(preview.data['email'], 'new.student@example.edu')
+        self.assertEqual(accepted.status_code, 201, accepted.data)
+        user = get_user_model().objects.get(email='new.student@example.edu')
+        membership = InstitutionMembership.objects.get(
+            user=user,
+            institution=self.institution,
+        )
+        invitation.refresh_from_db()
+        self.assertTrue(user.check_password('new-password'))
+        self.assertIsNotNone(user.email_verified_at)
+        self.assertEqual(membership.status, InstitutionMembership.Status.ACTIVE)
+        self.assertEqual(membership.role, InstitutionMembership.Role.STUDENT)
+        self.assertFalse(membership.campus_assignments.exists())
+        self.assertEqual(invitation.status, InstitutionInvitation.Status.ACCEPTED)
+        self.assertEqual(
+            list(invitation.events.values_list('event_type', flat=True)),
+            [
+                InstitutionInvitationEvent.Type.CREATED,
+                InstitutionInvitationEvent.Type.ACCEPTED,
+            ],
+        )
+        self.assertEqual(
+            self.client.post(
+                reverse('invitation-accept'),
+                {'token': token, 'password': 'another-password'},
+                format='json',
+            ).status_code,
+            404,
+        )
+
+    def test_existing_user_must_authenticate_as_invited_account(self):
+        invited_user = get_user_model().objects.create_user(
+            'existing.student@example.edu',
+            'preserved-password',
+        )
+        invited_membership = InstitutionMembership.objects.create(
+            user=invited_user,
+            institution=self.institution,
+            role=InstitutionMembership.Role.STUDENT,
+            status=InstitutionMembership.Status.INVITED,
+        )
+        invitation = self._create_invitation(
+            invited_user.email,
+            InstitutionMembership.Role.STUDENT,
+        )
+        token = self._token_from_last_email()
+
+        self.client.force_authenticate(self.manager)
+        wrong_account = self.client.post(
+            reverse('invitation-accept'),
+            {'token': token},
+            format='json',
+        )
+        self.client.force_authenticate(invited_user)
+        accepted = self.client.post(
+            reverse('invitation-accept'),
+            {'token': token},
+            format='json',
+        )
+
+        self.assertEqual(wrong_account.status_code, 403)
+        self.assertEqual(accepted.status_code, 201, accepted.data)
+        invited_user.refresh_from_db()
+        invited_membership.refresh_from_db()
+        self.assertTrue(invited_user.check_password('preserved-password'))
+        self.assertEqual(invited_membership.status, InstitutionMembership.Status.ACTIVE)
+
+    def test_institution_admin_can_provision_a_campus_manager(self):
+        invitation = self._create_invitation(
+            'new.manager@example.edu',
+            InstitutionMembership.Role.CAMPUS_MANAGER,
+            campus_ids=[self.assigned_campus.pk, self.unassigned_campus.pk],
+        )
+        token = self._token_from_last_email()
+        self.client.force_authenticate(None)
+        accepted = self.client.post(
+            reverse('invitation-accept'),
+            {
+                'token': token,
+                'password': 'manager-password',
+                'first_name': 'New',
+                'last_name': 'Manager',
+            },
+            format='json',
+        )
+
+        self.assertEqual(accepted.status_code, 201, accepted.data)
+        membership = InstitutionMembership.objects.get(
+            user__email='new.manager@example.edu',
+            institution=self.institution,
+        )
+        self.assertEqual(
+            set(membership.campus_assignments.values_list('campus_id', flat=True)),
+            {self.assigned_campus.pk, self.unassigned_campus.pk},
+        )
+        invitation.refresh_from_db()
+        self.assertEqual(invitation.status, InstitutionInvitation.Status.ACCEPTED)
+
+    def test_platform_admin_can_invite_first_institution_admin_in_django_admin(self):
+        platform_admin = get_user_model().objects.create_superuser(
+            'platform@example.edu',
+            'platform-password',
+        )
+        self.client.force_login(platform_admin)
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(
+                reverse(
+                    'admin:institutions_institution_invite_admin',
+                    args=[self.institution.pk],
+                ),
+                {'email': 'first.admin@example.edu'},
+            )
+
+        self.assertEqual(response.status_code, 302)
+        invitation = InstitutionInvitation.objects.get(
+            email='first.admin@example.edu',
+            institution=self.institution,
+        )
+        self.assertIsNone(invitation.invited_by_membership)
+        self.assertFalse(
+            InstitutionMembership.objects.filter(
+                user__email='first.admin@example.edu',
+                institution=self.institution,
+            ).exists()
+        )
+        self.assertEqual(
+            invitation.events.get().actor,
+            platform_admin,
+        )
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_campus_manager_can_invite_only_allowed_roles_and_assigned_campuses(self):
+        self.client.force_authenticate(self.manager)
+        payload = {
+            'email': 'new.lecturer@example.edu',
+            'role': InstitutionMembership.Role.LECTURER,
+            'campus_ids': [str(self.assigned_campus.pk)],
+        }
+        with self.captureOnCommitCallbacks(execute=True):
+            allowed = self.client.post(
+                reverse('invitation-list'),
+                payload,
+                format='json',
+                **self.headers,
+            )
+
+        outside_campus = self.client.post(
+            reverse('invitation-list'),
+            {
+                **payload,
+                'email': 'outside@example.edu',
+                'campus_ids': [str(self.unassigned_campus.pk)],
+            },
+            format='json',
+            **self.headers,
+        )
+        cross_tenant = self.client.post(
+            reverse('invitation-list'),
+            {
+                **payload,
+                'email': 'cross-tenant@example.edu',
+                'campus_ids': [str(self.outside_campus.pk)],
+            },
+            format='json',
+            **self.headers,
+        )
+        restricted_role = self.client.post(
+            reverse('invitation-list'),
+            {
+                **payload,
+                'email': 'admin-invite@example.edu',
+                'role': InstitutionMembership.Role.INSTITUTION_ADMIN,
+            },
+            format='json',
+            **self.headers,
+        )
+        invitation = InstitutionInvitation.objects.get(email='new.lecturer@example.edu')
+        hidden = self.client.get(
+            reverse('invitation-list'),
+            HTTP_X_INSTITUTION_ID=str(self.other_institution.pk),
+        )
+
+        self.assertEqual(allowed.status_code, 201, allowed.data)
+        self.assertEqual(outside_campus.status_code, 404)
+        self.assertEqual(cross_tenant.status_code, 404)
+        self.assertEqual(restricted_role.status_code, 403)
+        self.assertEqual(list(invitation.campuses.all()), [self.assigned_campus])
+        self.assertEqual(hidden.status_code, 404)
+
+    def test_duplicate_pending_invitation_is_conflicted_case_insensitively(self):
+        self._create_invitation(
+            'duplicate.student@example.edu',
+            InstitutionMembership.Role.STUDENT,
+        )
+        duplicate = self.client.post(
+            reverse('invitation-list'),
+            {
+                'email': 'Duplicate.Student@example.edu',
+                'role': InstitutionMembership.Role.STUDENT,
+            },
+            format='json',
+            **self.headers,
+        )
+
+        self.assertEqual(duplicate.status_code, 409, duplicate.data)
+        self.assertEqual(
+            InstitutionInvitation.objects.filter(
+                institution=self.institution,
+                email__iexact='duplicate.student@example.edu',
+                status=InstitutionInvitation.Status.PENDING,
+            ).count(),
+            1,
+        )
+
+    def test_resend_rotates_token_and_revoke_invalidates_it(self):
+        invitation = self._create_invitation(
+            'resend.student@example.edu',
+            InstitutionMembership.Role.STUDENT,
+        )
+        original_token = self._token_from_last_email()
+        with self.captureOnCommitCallbacks(execute=True):
+            resent = self.client.post(
+                reverse('invitation-resend', args=[invitation.pk]),
+                **self.headers,
+            )
+        new_token = self._token_from_last_email()
+        old_preview = self.client.post(
+            reverse('invitation-preview'),
+            {'token': original_token},
+            format='json',
+        )
+        new_preview = self.client.post(
+            reverse('invitation-preview'),
+            {'token': new_token},
+            format='json',
+        )
+
+        self.assertEqual(resent.status_code, 200, resent.data)
+        invitation.refresh_from_db()
+        self.assertEqual(invitation_token_hash(new_token), invitation.token_hash)
+        self.assertEqual(old_preview.status_code, 404)
+        self.assertEqual(new_preview.status_code, 200)
+
+        revoked = self.client.post(
+            reverse('invitation-revoke', args=[invitation.pk]),
+            **self.headers,
+        )
+        invalidated_preview = self.client.post(
+            reverse('invitation-preview'),
+            {'token': new_token},
+            format='json',
+        )
+        invitation.refresh_from_db()
+        self.assertEqual(revoked.status_code, 200, revoked.data)
+        self.assertEqual(invitation.status, InstitutionInvitation.Status.REVOKED)
+        self.assertEqual(invalidated_preview.status_code, 404)
+
+    def test_expired_invitation_is_marked_and_cannot_be_accepted(self):
+        invitation = self._create_invitation(
+            'expired.student@example.edu',
+            InstitutionMembership.Role.STUDENT,
+        )
+        token = self._token_from_last_email()
+        invitation.expires_at = timezone.now() - timedelta(seconds=1)
+        invitation.save(update_fields=['expires_at'])
+
+        response = self.client.post(
+            reverse('invitation-accept'),
+            {'token': token, 'password': 'new-password'},
+            format='json',
+        )
+
+        invitation.refresh_from_db()
+        self.assertEqual(response.status_code, 410)
+        self.assertEqual(invitation.status, InstitutionInvitation.Status.EXPIRED)
+        self.assertTrue(
+            invitation.events.filter(
+                event_type=InstitutionInvitationEvent.Type.EXPIRED,
+            ).exists()
+        )
+        self.assertFalse(
+            get_user_model().objects.filter(email='expired.student@example.edu').exists()
+        )

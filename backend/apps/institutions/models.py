@@ -4,6 +4,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
+from django.db.models.functions import Lower
 
 
 class Institution(models.Model):
@@ -193,3 +194,114 @@ class MembershipCampus(models.Model):
 
     def __str__(self):
         return f'{self.membership} - {self.campus}'
+
+
+class InstitutionInvitation(models.Model):
+    class Status(models.TextChoices):
+        PENDING = 'pending', 'Pending'
+        ACCEPTED = 'accepted', 'Accepted'
+        REVOKED = 'revoked', 'Revoked'
+        EXPIRED = 'expired', 'Expired'
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    institution = models.ForeignKey(
+        Institution,
+        on_delete=models.PROTECT,
+        related_name='invitations',
+    )
+    invited_by_membership = models.ForeignKey(
+        InstitutionMembership,
+        on_delete=models.SET_NULL,
+        related_name='sent_invitations',
+        blank=True,
+        null=True,
+    )
+    email = models.EmailField()
+    role = models.CharField(max_length=32, choices=InstitutionMembership.Role.choices)
+    campuses = models.ManyToManyField(
+        Campus,
+        related_name='invitations',
+        blank=True,
+    )
+    token_hash = models.CharField(max_length=64, unique=True)
+    status = models.CharField(
+        max_length=16,
+        choices=Status.choices,
+        default=Status.PENDING,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    accepted_at = models.DateTimeField(blank=True, null=True)
+    accepted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name='accepted_institution_invitations',
+        blank=True,
+        null=True,
+    )
+    revoked_at = models.DateTimeField(blank=True, null=True)
+    revoked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name='revoked_institution_invitations',
+        blank=True,
+        null=True,
+    )
+    expired_at = models.DateTimeField(blank=True, null=True)
+    last_sent_at = models.DateTimeField()
+    resend_count = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ['-created_at']
+        constraints = [
+            models.UniqueConstraint(
+                'institution',
+                Lower('email'),
+                condition=Q(status='pending'),
+                name='inst_invite_pending_email_uniq',
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=['institution', 'status', 'expires_at'],
+                name='inst_invite_status_exp_idx',
+            ),
+        ]
+
+    def save(self, *args, **kwargs):
+        self.email = self.email.strip().lower()
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f'{self.email} - {self.institution} ({self.get_role_display()})'
+
+
+class InstitutionInvitationEvent(models.Model):
+    class Type(models.TextChoices):
+        CREATED = 'created', 'Created'
+        RESENT = 'resent', 'Resent'
+        ACCEPTED = 'accepted', 'Accepted'
+        REVOKED = 'revoked', 'Revoked'
+        EXPIRED = 'expired', 'Expired'
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    invitation = models.ForeignKey(
+        InstitutionInvitation,
+        on_delete=models.CASCADE,
+        related_name='events',
+    )
+    event_type = models.CharField(max_length=16, choices=Type.choices)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name='institution_invitation_events',
+        blank=True,
+        null=True,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['created_at']
+
+    def __str__(self):
+        return f'{self.invitation} - {self.get_event_type_display()}'

@@ -1,6 +1,25 @@
-from django.contrib import admin
+from django import forms
+from django.contrib import admin, messages
+from django.core.exceptions import PermissionDenied
+from django.http import Http404, HttpResponseRedirect
+from django.shortcuts import render
+from django.urls import path, reverse
+from rest_framework.exceptions import APIException
 
-from .models import Building, Campus, Institution, InstitutionMembership, MembershipCampus
+from .invitations import create_invitation
+from .models import (
+    Building,
+    Campus,
+    Institution,
+    InstitutionInvitation,
+    InstitutionInvitationEvent,
+    InstitutionMembership,
+    MembershipCampus,
+)
+
+
+class InstitutionAdminInvitationForm(forms.Form):
+    email = forms.EmailField()
 
 
 @admin.register(Institution)
@@ -9,6 +28,62 @@ class InstitutionAdmin(admin.ModelAdmin):
     list_filter = ('status',)
     search_fields = ('name', 'email')
     ordering = ('name',)
+    change_form_template = 'admin/institutions/institution/change_form.html'
+
+    def get_urls(self):
+        custom_urls = [
+            path(
+                '<path:object_id>/invite-admin/',
+                self.admin_site.admin_view(self.invite_admin_view),
+                name='institutions_institution_invite_admin',
+            ),
+        ]
+        return custom_urls + super().get_urls()
+
+    def invite_admin_view(self, request, object_id):
+        if not request.user.is_platform_admin:
+            raise PermissionDenied
+        institution = self.get_object(request, object_id)
+        if institution is None:
+            raise Http404
+
+        form = InstitutionAdminInvitationForm(request.POST or None)
+        if request.method == 'POST' and form.is_valid():
+            try:
+                create_invitation(
+                    email=form.cleaned_data['email'],
+                    role=InstitutionMembership.Role.INSTITUTION_ADMIN,
+                    campuses=[],
+                    institution=institution,
+                    actor=request.user,
+                )
+            except APIException as error:
+                form.add_error(None, str(error.detail))
+            else:
+                self.message_user(
+                    request,
+                    f'Invitation sent to {form.cleaned_data["email"]}.',
+                    level=messages.SUCCESS,
+                )
+                return HttpResponseRedirect(
+                    reverse(
+                        'admin:institutions_institution_change',
+                        args=[institution.pk],
+                    )
+                )
+
+        context = {
+            **self.admin_site.each_context(request),
+            'opts': self.model._meta,
+            'title': f'Invite an Institution Admin to {institution.name}',
+            'institution': institution,
+            'form': form,
+        }
+        return render(
+            request,
+            'admin/institutions/institution/invite_admin.html',
+            context,
+        )
 
 
 @admin.register(InstitutionMembership)
@@ -45,3 +120,60 @@ class MembershipCampusAdmin(admin.ModelAdmin):
     search_fields = ('membership__user__email', 'campus__name')
     autocomplete_fields = ('membership', 'campus')
     list_select_related = ('membership', 'membership__user', 'campus')
+
+
+@admin.register(InstitutionInvitation)
+class InstitutionInvitationAdmin(admin.ModelAdmin):
+    list_display = (
+        'email',
+        'institution',
+        'role',
+        'status',
+        'created_at',
+        'expires_at',
+    )
+    list_filter = ('institution', 'role', 'status')
+    search_fields = ('email', 'institution__name')
+    readonly_fields = (
+        'institution',
+        'invited_by_membership',
+        'email',
+        'role',
+        'campuses',
+        'status',
+        'created_at',
+        'expires_at',
+        'accepted_at',
+        'accepted_by',
+        'revoked_at',
+        'revoked_by',
+        'expired_at',
+        'last_sent_at',
+        'resend_count',
+    )
+    exclude = ('token_hash',)
+    list_select_related = ('institution', 'invited_by_membership')
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(InstitutionInvitationEvent)
+class InstitutionInvitationEventAdmin(admin.ModelAdmin):
+    list_display = ('invitation', 'event_type', 'actor', 'created_at')
+    list_filter = ('event_type', 'created_at')
+    search_fields = ('invitation__email', 'actor__email')
+    readonly_fields = ('invitation', 'event_type', 'actor', 'created_at')
+    list_select_related = ('invitation', 'actor')
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
