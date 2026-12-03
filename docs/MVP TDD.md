@@ -328,6 +328,10 @@ casually.
 
 -   A normal institution user must operate within an institution to
     which they belong.
+-   Tenant-scoped API access is allowed only when both the user's
+    `InstitutionMembership` and the `Institution` are active. Pending and
+    suspended institutions deny all tenant-scoped access, even if a user's
+    membership is active.
 -   A campus manager must be limited to their assigned campus or
     campuses.
 -   A user must not gain access to another institution by changing an ID
@@ -340,6 +344,10 @@ casually.
     `institution_id`.
 -   Updates must not allow users to move records across institutions or
     campuses unless a specifically authorised workflow exists.
+-   Platform-admin or Django superuser status does not bypass tenant
+    membership, institution-status, or campus-assignment checks in
+    ordinary tenant APIs. Platform administrators need an explicit active
+    membership in an active institution to use a normal tenant role there.
 -   Cross-tenant access tests are mandatory for every tenant-owned
     module.
 
@@ -355,20 +363,29 @@ The SRS states that the UniSpace Super Admin manages institution
 creation. The wider project decision is that the Super Admin approves
 and creates institutions.
 
-Recommended MVP onboarding sequence:
+MVP onboarding and provisioning rules:
 
-1.  A platform Super Admin creates an institution.
-2.  The Super Admin creates or invites its first Institution Admin.
-3.  The Institution Admin configures campuses and buildings.
-4.  Campus Managers and other users are added or invited under the
-    institution.
-5.  Users sign in and operate within their authorised institution
-    membership.
+1. A platform Super Admin creates the institution in Django Admin. This is
+   the MVP bootstrap workflow; ordinary tenant-facing React APIs must not
+   expose institution creation.
+2. The Super Admin creates or invites the first Institution Admin and
+   creates an `InstitutionMembership` with role `institution_admin`.
+   The membership remains invited until the user accepts the invitation.
+3. The Institution Admin signs in under the institution context and
+   configures campuses and buildings.
+4. The Institution Admin creates or invites Campus Managers and assigns
+   each manager to one or more campuses using `MembershipCampus`.
+5. Institution Admins may invite/manage users across their institution.
+   Campus Managers may invite only Students and Lecturers, and only for
+   their assigned campus or campuses. They cannot grant Institution Admin
+   or Campus Manager roles.
+6. Invited users accept before their membership becomes active, then
+   operate only within authorised institution and campus scopes.
 
-**Open decisions:** Whether users self-register, are invited, or are
-provisioned from an institutional identity system; whether one person
-may belong to multiple institutions; and how institution verification is
-performed.
+Self-registration is disabled for the MVP. A future platform provisioning
+API, if needed, must use separate explicit platform-admin authorisation;
+it must not create a Super Admin bypass in tenant APIs. Institutional SSO
+is deferred.
 
 ------------------------------------------------------------------------
 
@@ -425,9 +442,10 @@ roles. It should not be granted through ordinary institution membership.
                           own bookings            
   -----------------------------------------------------------------------
 
-The supplied MVP screenshot describes lecturers and students. The SRS
-groups Staff/Lecturer together. Confirm whether other staff categories
-require distinct permissions before expanding the role list.
+The supplied MVP screenshot describes lecturers and students. For the MVP,
+Staff/Lecturer uses the existing Lecturer membership role. Do not introduce
+a separate Staff role unless a later product decision defines distinct
+permissions for it.
 
 ### 6.3 Permission matrix --- initial proposal
 
@@ -459,8 +477,11 @@ require distinct permissions before expanding the role list.
   -----------------------------------------------------------------------------------------------------------
 
 This matrix is a starting point, not a final business policy. "Platform
-support" should be implemented as explicit permission, not an
-unconditional bypass in ordinary views.
+support" means a separate platform operation, not an unconditional bypass
+in tenant-scoped views. For MVP bootstrap, institution creation and first
+Institution Admin provisioning take place in Django Admin. Institution
+Admins may invite users across their institution. Campus Managers may
+invite only Students and Lecturers within assigned campus scope.
 
 ### 6.4 Authentication
 
@@ -500,10 +521,17 @@ posture.
     scattering role-string checks across views.
 -   Derive the active institution context from an authorised membership.
     If a user belongs to several institutions, require an explicit
-    institution context and validate it against their memberships.
+    institution context and validate it against an active membership and
+    an institution whose status is `active`.
 -   Never rely on a role value sent by React.
 -   Never allow users to assign themselves Super Admin, Institution
     Admin, or Campus Manager privileges through public registration.
+-   Do not treat `is_superuser` or `is_platform_admin` as a tenant API
+    bypass. A platform administrator needs an explicit active membership
+    in an active institution to use tenant-scoped features.
+-   Enforce invitation authority on the server: Institution Admins may
+    invite/manage users institution-wide; Campus Managers may invite only
+    Students and Lecturers within their assigned campus scope.
 
 ------------------------------------------------------------------------
 
@@ -1476,7 +1504,12 @@ Testing is a release requirement, not a final polishing step.
 Invalid credentials are rejected. - Inactive users cannot authenticate
 or access protected operations. - Each role receives only permitted
 actions. - A user cannot access another institution's records. - A
-Campus Manager cannot manage an unassigned campus. - A user cannot
+Campus Manager cannot manage an unassigned campus. - Users cannot access
+tenant APIs for pending or suspended institutions, even with active
+memberships. - A platform superuser without an explicit active
+institution membership cannot access tenant data. - Institution Admins
+can invite users within their institution. - Campus Managers can invite
+only Students and Lecturers within assigned campuses. - A user cannot
 elevate their own role.
 
 **Institution hierarchy** - Campus must belong to the selected
@@ -1657,10 +1690,19 @@ PostgreSQL; automated checks run.
 -   Implement JWT authentication.
 -   Implement membership and tenant-scoped permission utilities.
 -   Add cross-tenant access tests.
--   Implement institution creation and first-admin provisioning.
+-   Bootstrap institution creation and first-admin provisioning through
+    Django Admin; do not expose institution creation to ordinary tenant
+    users.
+-   Enforce active institution status for every tenant-scoped API and
+    deny access for pending or suspended institutions.
+-   Enforce the defined institution-wide and campus-scoped invitation
+    roles when implementing user provisioning.
 
-**Exit criteria:** A user can authenticate and can access only the
+**Exit criteria:** A user can authenticate and access only active
 institution(s) and role-scoped resources they are authorised to access.
+Pending and suspended institutions deny tenant API access. Platform
+superuser status alone grants no tenant access. The initial institution
+and first Institution Admin can be provisioned through Django Admin.
 
 ### Phase 2 --- Institution hierarchy and resources
 
@@ -1826,15 +1868,28 @@ The following starting decisions are confirmed for the first implementation:
 - **D-02:** A user has one role per institution membership. Staff/Lecturer uses
   the existing Lecturer role; a separate Staff role is out of MVP scope.
 - **D-03:** Self-registration is disabled. Institution users are provisioned
-  by an authorised administrator; invitation acceptance is required before
-  membership activation. The Super Admin creates institutions and provisions
-  the first Institution Admin.
+  by invitation. The platform Super Admin creates the institution and its
+  first Institution Admin through Django Admin. The Institution Admin may
+  invite/manage users across their institution. A Campus Manager may invite
+  only Students and Lecturers within assigned campus scope and cannot grant
+  Institution Admin or Campus Manager roles. The invitation must be
+  associated with a campus assigned to the inviting manager; this scopes the
+  inviter's authority, not the invited user's access. Student and Lecturer
+  memberships remain institution-wide under D-05. Invited users must accept
+  before their membership becomes active.
 - **D-04:** Users authenticate with email and password. A user with multiple
   active memberships selects context with the `X-Institution-ID` request
   header; the server validates it against active memberships. SSO is deferred.
-- **D-05:** Students and Lecturers may operate across their institution unless
-  a future policy limits them. Campus Managers must be limited to assigned
-  campuses when campus assignments are implemented in Phase 2.
+- **D-05:** Students and Lecturers may operate across all campuses in their
+  active institution. Campus Managers are limited to campuses assigned
+  through `MembershipCampus`.
+- **Tenant status gate:** Only `active` institutions grant tenant-scoped API
+  access. Both `pending` and `suspended` institutions deny that access,
+  regardless of membership status.
+- **Platform/tenant boundary:** Superuser or platform-admin status does not
+  bypass tenant membership or campus scoping. To test tenant workflows, a
+  platform administrator must also have an explicit active membership in the
+  target active institution.
 - **D-17:** Password recovery will use Django's time-limited, single-use
   email-reset flow with generic responses. Email delivery must be configured
   before production; recovery endpoints are not part of this initial login
