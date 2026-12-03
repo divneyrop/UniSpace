@@ -368,9 +368,10 @@ MVP onboarding and provisioning rules:
 1. A platform Super Admin creates the institution in Django Admin. This is
    the MVP bootstrap workflow; ordinary tenant-facing React APIs must not
    expose institution creation.
-2. The Super Admin creates or invites the first Institution Admin and
-   creates an `InstitutionMembership` with role `institution_admin`.
-   The membership remains invited until the user accepts the invitation.
+2. The Super Admin sends the first Institution Admin invitation from the
+   institution's Django Admin page. Acceptance creates the active
+   `InstitutionMembership` with role `institution_admin`; a pre-existing
+   invited membership of that role is activated instead.
 3. The Institution Admin signs in under the institution context and
    configures campuses and buildings.
 4. The Institution Admin creates or invites Campus Managers and assigns
@@ -381,6 +382,44 @@ MVP onboarding and provisioning rules:
    or Campus Manager roles.
 6. Invited users accept before their membership becomes active, then
    operate only within authorised institution and campus scopes.
+
+Invitation lifecycle and acceptance rules:
+
+- An invitation is a separate record from both a `User` and an
+  `InstitutionMembership`. A membership is activated or created only when the
+  invitee explicitly accepts.
+- Invitation links use a cryptographically random, single-use token. Store only
+  its SHA-256 hash, expire it after seven days by default, and make the expiry
+  configurable. Resending rotates the token and expiry; revocation invalidates
+  it immediately.
+- Record creation, resend, acceptance, revocation, and expiry as invitation
+  events. A pending invitation is unique per institution and email address.
+- An existing account must sign in as the invited email and explicitly accept;
+  acceptance must not change its password or account details. A new invitee
+  supplies their name and password, and their account is created only during
+  acceptance. The delivered invitation token is the proof of control of the
+  invited email address.
+- Create or activate the membership, apply Campus Manager campus assignments,
+  and mark the invitation accepted in one database transaction. Never accept
+  for a different signed-in account. Institution Admins may invite users
+  institution-wide; Campus Managers may invite only Students and Lecturers
+  and must associate the invitation with campuses assigned to them. Those
+  campus associations constrain the inviter's authority and do not narrow
+  Student or Lecturer membership access.
+- Tenant invitation management is institution-scoped. A Campus Manager may
+  list, resend, or revoke only invitations whose associated campuses are all
+  within their assignments. Invitation preview and acceptance are token-based
+  public endpoints; invalid, expired, revoked, and consumed tokens must not
+  reveal invitation details.
+- Development may use Django's console email backend. Before deployment,
+  configure a real email backend and the frontend base URL; email delivery is
+  scheduled after the database transaction commits.
+- Tenant invitation APIs are `GET/POST /api/v1/invitations/`,
+  `POST /api/v1/invitations/{id}/resend/`,
+  `POST /api/v1/invitations/{id}/revoke/`,
+  `POST /api/v1/invitations/preview/`, and
+  `POST /api/v1/invitations/accept/`. Token preview uses a POST body rather
+  than a query parameter so the raw token is not placed in URL logs.
 
 Self-registration is disabled for the MVP. A future platform provisioning
 API, if needed, must use separate explicit platform-admin authorisation;
