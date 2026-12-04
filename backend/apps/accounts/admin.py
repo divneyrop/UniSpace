@@ -22,13 +22,24 @@ class UserAdmin(DjangoUserAdmin):
     form = AccountUserChangeForm
     add_form = AccountUserCreationForm
     ordering = ('email',)
-    list_display = ('email', 'first_name', 'last_name', 'is_active', 'is_staff', 'is_platform_admin')
+    list_display = (
+        'email',
+        'first_name',
+        'last_name',
+        'is_active',
+        'is_staff',
+        'is_platform_admin',
+        'email_verified_at',
+    )
     list_filter = ('is_active', 'is_staff', 'is_superuser', 'is_platform_admin')
     search_fields = ('email', 'first_name', 'last_name')
-    readonly_fields = ('last_login', 'date_joined')
+    readonly_fields = ('last_login', 'date_joined', 'email_verified_at')
     fieldsets = (
         (None, {'fields': ('email', 'password')}),
-        ('Personal info', {'fields': ('first_name', 'last_name')}),
+        (
+            'Personal info',
+            {'fields': ('first_name', 'last_name', 'email_verified_at')},
+        ),
         (
             'Access',
             {

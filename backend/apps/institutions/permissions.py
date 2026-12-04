@@ -1,9 +1,9 @@
 from uuid import UUID
 
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
-from rest_framework.permissions import BasePermission
+from rest_framework.permissions import SAFE_METHODS, BasePermission
 
-from .models import InstitutionMembership
+from .models import Campus, Institution, InstitutionMembership, MembershipCampus
 
 ACTIVE_INSTITUTION_HEADER = 'X-Institution-ID'
 
@@ -12,6 +12,7 @@ def resolve_active_membership(user, institution_id=None):
     memberships = InstitutionMembership.objects.filter(
         user=user,
         status=InstitutionMembership.Status.ACTIVE,
+        institution__status=Institution.Status.ACTIVE,
     ).select_related('institution')
 
     if institution_id is not None:
@@ -37,6 +38,7 @@ def get_active_membership(request):
         InstitutionMembership.objects.filter(
             user=request.user,
             status=InstitutionMembership.Status.ACTIVE,
+            institution__status=Institution.Status.ACTIVE,
         ).select_related('institution')[:2]
     )
     if not matches:
@@ -52,9 +54,38 @@ def scope_queryset_to_active_institution(
     queryset,
     request,
     institution_lookup='institution_id',
+    membership=None,
 ):
-    membership = get_active_membership(request)
+    membership = membership or get_active_membership(request)
     return queryset.filter(**{institution_lookup: membership.institution_id})
+
+
+def can_access_campus(membership, campus):
+    if campus.institution_id != membership.institution_id:
+        return False
+    if membership.role != InstitutionMembership.Role.CAMPUS_MANAGER:
+        return True
+    return MembershipCampus.objects.filter(
+        membership=membership,
+        campus=campus,
+    ).exists()
+
+
+def scope_queryset_to_active_campuses(
+    queryset,
+    request,
+    campus_lookup='campus_id',
+    membership=None,
+):
+    membership = membership or get_active_membership(request)
+    if membership.role != InstitutionMembership.Role.CAMPUS_MANAGER:
+        return queryset
+
+    assigned_campuses = MembershipCampus.objects.filter(
+        membership=membership,
+        campus__institution_id=membership.institution_id,
+    ).values('campus_id')
+    return queryset.filter(**{f'{campus_lookup}__in': assigned_campuses})
 
 
 class HasInstitutionMembership(BasePermission):
@@ -69,6 +100,44 @@ class HasInstitutionRole(BasePermission):
     def has_permission(self, request, view):
         membership = get_active_membership(request)
         return membership.role in self.allowed_roles
+
+
+class CanManageCampuses(BasePermission):
+    def has_permission(self, request, view):
+        membership = get_active_membership(request)
+        if request.method in SAFE_METHODS:
+            return True
+        if request.method == 'POST':
+            return membership.role == InstitutionMembership.Role.INSTITUTION_ADMIN
+        return membership.role in (
+            InstitutionMembership.Role.INSTITUTION_ADMIN,
+            InstitutionMembership.Role.CAMPUS_MANAGER,
+        )
+
+
+class CanManageCampusResources(BasePermission):
+    def has_permission(self, request, view):
+        membership = get_active_membership(request)
+        if request.method in SAFE_METHODS:
+            return True
+        return membership.role in (
+            InstitutionMembership.Role.INSTITUTION_ADMIN,
+            InstitutionMembership.Role.CAMPUS_MANAGER,
+        )
+
+
+class CanManageInstitutionCatalog(BasePermission):
+    def has_permission(self, request, view):
+        membership = get_active_membership(request)
+        if request.method in SAFE_METHODS:
+            return True
+        return membership.role == InstitutionMembership.Role.INSTITUTION_ADMIN
+
+
+class CanManageCampusAssignments(BasePermission):
+    def has_permission(self, request, view):
+        membership = get_active_membership(request)
+        return membership.role == InstitutionMembership.Role.INSTITUTION_ADMIN
 
 
 class IsPlatformAdmin(BasePermission):
