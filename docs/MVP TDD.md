@@ -595,9 +595,10 @@ erDiagram
     RESOURCE_TYPE ||--o{ RESOURCE : classifies
     RESOURCE ||--o{ RESOURCE_FEATURE_LINK : has
     RESOURCE_FEATURE ||--o{ RESOURCE_FEATURE_LINK : describes
-    USER ||--o{ BOOKING : requests
+    INSTITUTION_MEMBERSHIP ||--o{ BOOKING : requests
     RESOURCE ||--o{ BOOKING : reserved_for
     USER ||--o{ BOOKING : reviews
+    BOOKING ||--o{ BOOKING_AMENDMENT : amended_by
     RESOURCE ||--o{ MAINTENANCE_RECORD : has
     USER ||--o{ NOTIFICATION : receives
     INSTITUTION ||--o{ INSTITUTION_SETTING : configures
@@ -618,6 +619,8 @@ Suggested fields:
 -   `email`
 -   `phone`
 -   `status` --- e.g. pending, active, suspended.
+-   `max_booking_duration_minutes` --- default `240`.
+-   `max_advance_booking_days` --- default `60`.
 -   `created_at`
 -   `updated_at`
 
@@ -691,6 +694,10 @@ Suggested fields:
 -   `location`
 -   `timezone` --- IANA timezone used to interpret and display campus
     schedules; default `Africa/Nairobi` for the initial rollout.
+-   `max_booking_duration_minutes` --- nullable override; otherwise use
+    the institution default.
+-   `max_advance_booking_days` --- nullable override; otherwise use the
+    institution default.
 -   `status`
 -   `created_at`
 -   `updated_at`
@@ -784,7 +791,8 @@ Suggested fields:
 -   `status` --- pending, approved, rejected, cancelled, completed.
 -   `reviewed_by_id` --- nullable reviewer.
 -   `reviewed_at` --- nullable timestamp.
--   `review_note` --- nullable.
+-   `review_note` --- nullable generally; required when a booking is
+    rejected.
 -   `created_at`
 -   `updated_at`
 
@@ -796,13 +804,13 @@ input interpretation and display.
 
 An approved booking is not edited in place by the pending-request edit
 operation. Changes to an approved booking use a separate amendment and
-approval workflow. The recommended persistence design is a
-`BookingAmendment` record containing the proposed changes, requester,
-status, reviewer, review time, decision note, and timestamps. Keep the
-original approved interval in force until the amendment is approved.
-Approval must revalidate the proposed values and atomically replace the
-booking values; the exclusion constraint remains the final conflict
-guard. Confirm this record design before implementation.
+approval workflow. Persist each proposal as a `BookingAmendment` record
+containing the proposed changes, requester, status, reviewer, review
+time, decision note, and timestamps. Keep the original approved interval
+in force until the amendment is approved. Approval must revalidate the
+proposed values and atomically replace the booking values; the exclusion
+constraint remains the final conflict guard. The amendment requester
+cannot approve their own amendment.
 
 Record pending edits, approvals, rejections, cancellations, and
 amendment decisions in the existing `AuditEvent` design. Include actor,
@@ -992,8 +1000,7 @@ A valid booking must satisfy:
 -   The requester has an active membership in the resource's institution
     and is authorised for its campus.
 -   The requested interval does not overlap a blocking maintenance
-    interval, once maintenance scheduling is included in the
-    implementation phase.
+    interval.
 -   The requested interval does not overlap another approved booking for
     the same resource.
 
@@ -1053,6 +1060,12 @@ PostgreSQL provider supports the extension and the migration role can
 enable it. Run the exclusion-constraint and concurrency tests against
 PostgreSQL, not SQLite.
 
+The booking exclusion constraint does not cover maintenance records in a
+separate table. Serialize booking approvals and maintenance scheduling on
+the same resource row inside their database transactions (or use one
+shared occupancy table), and add a PostgreSQL concurrency test for that
+cross-model race.
+
 Alternative design: use a dedicated reservation/occupancy table whose
 rows represent blocking intervals, with an exclusion constraint
 independent of the booking workflow. Choose one approach and document
@@ -1072,7 +1085,8 @@ Recommended sequence:
 3.  Resolve the reviewer's active institution membership and verify the
     role and campus scope. Do not grant a platform-admin bypass.
 4.  Re-check resource lifecycle state.
-5.  Re-check maintenance overlaps once the maintenance model is in scope.
+5.  Re-check maintenance overlaps and reject approval if a maintenance
+    interval blocks the requested resource/time.
 6.  Re-check other blocking bookings.
 7.  Update status to approved and record reviewer/time.
 8.  Let the database exclusion constraint provide the final concurrency
@@ -1092,8 +1106,7 @@ report approval success.
     scope on every operation. Use the membership as the booking's
     requester relation so a user with multiple institutions cannot make
     the tenant context ambiguous.
--   Validate resource availability and, when implemented, maintenance
-    availability.
+-   Validate resource and maintenance availability.
 -   Pending requests do not reserve availability; approved bookings do.
 -   Use transactions for multi-step writes.
 -   A requester may edit or cancel their own pending request. Revalidate
@@ -1115,22 +1128,22 @@ report approval success.
     creation/update endpoints.
 -   Use explicit action endpoints for approve/reject/cancel.
 -   Record who made state transitions and why where a reason is required.
--   Enforce configurable maximum booking duration and advance-booking
-    window limits. Their configuration scope and initial values must be
-    decided before implementing the policy fields.
+-   Require a rejection reason and a cancellation reason; record both in
+    the audit trail.
+-   Enforce a maximum duration of 4 hours and a maximum advance-booking
+    window of 60 days. Institution defaults apply, with campus-level
+    overrides.
 
 Campus opening-hour schedules, holiday calendars, recurring bookings,
 and special operating-day rules are deferred from booking v1.
 
 ### 9.7 Maintenance conflict behaviour
 
-Maintenance blocks must conflict with bookings that reserve the
-resource.
-
-**Open decision:** What happens when maintenance is scheduled after an
-approved booking already exists? Recommended default: reject the
-maintenance schedule unless the manager explicitly resolves the affected
-bookings. Do not silently invalidate or cancel confirmed bookings.
+Maintenance blocks availability and conflicts with bookings that reserve
+the resource. If a proposed maintenance interval overlaps an approved
+booking, reject the maintenance schedule until the affected booking is
+explicitly resolved. Never silently invalidate or cancel an approved
+booking.
 
 ------------------------------------------------------------------------
 
@@ -1304,6 +1317,7 @@ serializers and tests.
                                       `POST /bookings/{id}/cancel/`
 
   Booking review                      `POST /bookings/{id}/approve/`, `POST /bookings/{id}/reject/`
+                                      (rejection requires a reason)
 
   Approved-booking amendments         `POST /bookings/{id}/amendments/`,
                                       `POST /amendments/{id}/approve/`,
@@ -1368,9 +1382,10 @@ The client must not supply authoritative fields such as requester,
 institution ownership, approval status, reviewer, or audit actor. The
 backend derives these from authenticated context.
 
-The cancellation action requires a non-empty reason. Booking timestamps
-must include an explicit offset that is valid for the resource campus's
-timezone at that instant.
+The cancellation action requires a non-empty reason. Booking and
+amendment rejection actions require a non-empty reason. Booking
+timestamps must include an explicit offset that is valid for the
+resource campus's timezone at that instant.
 
 ### 12.5 Example conflict response
 
@@ -1639,22 +1654,24 @@ disallows self-approval, and re-checks current availability. A conflict
 returns HTTP `409` with code `booking_conflict` and leaves the request
 pending. Requesters can edit only their own pending bookings; edits are
 fully revalidated, stay pending, cannot set protected fields, and are
-audited. Approved changes use the separate amendment-and-approval
-workflow and retain the original approved interval until approval; an
+audited. Approved changes use separate `BookingAmendment` records and
+approval; the original interval remains blocking until approval, and an
 amendment requester cannot approve their own amendment. Requesters and
 authorized Institution Admins/Campus Managers can cancel before start
 only, with a required reason and audit record; cancellation at/after
-start is rejected. Cancelled bookings stop blocking immediately. Past
-approved bookings are not automatically completed. Configured duration
-and advance-booking limits are enforced. Concurrent approval attempts
-cannot create overlapping approved bookings.
+start is rejected. Rejections also require a reason and audit record.
+Cancelled bookings stop blocking immediately. Past approved bookings
+are not automatically completed. Institution booking-limit defaults
+are four hours maximum duration and 60 days maximum advance, with
+campus-level overrides. Test both limits at their boundaries and verify
+campus overrides. Concurrent approval attempts cannot create overlapping
+approved bookings.
 
-**Maintenance** - Invalid maintenance intervals are rejected.
-Maintenance blocks conflicting bookings once its model and scheduling
-workflow are implemented. Maintenance creation handles existing
-approved bookings according to the agreed policy. Completed/cancelled
-maintenance stops blocking availability where appropriate. The Phase 3
-plan must be reconciled with Phase 4 before claiming these tests pass.
+**Maintenance** - Invalid maintenance intervals are rejected. Maintenance
+blocks conflicting bookings. Scheduling maintenance that overlaps an
+approved booking is rejected until the booking is explicitly resolved;
+no booking is silently invalidated or cancelled. Completed/cancelled
+maintenance stops blocking availability where appropriate.
 
 **Notifications and analytics** - Correct users receive in-app
 notifications. - Email failure does not roll back a committed booking. -
@@ -1669,6 +1686,8 @@ verifying PostgreSQL-specific range/exclusion constraints.
 
 Create tests that submit overlapping approval attempts concurrently and
 assert that no more than one blocking booking succeeds.
+Also race booking approval against maintenance scheduling and assert
+that a resource can never end up with both intervals active.
 
 ### 16.3 Frontend tests
 
@@ -1839,9 +1858,7 @@ campus hierarchy and manage discoverable resources.
 
 -   Implement booking model and lifecycle.
 -   Implement availability queries.
--   Implement maintenance overlap checks if the minimal maintenance
-    record is brought forward from Phase 4; otherwise defer those checks
-    and their tests to Phase 4.
+-   Implement the minimal maintenance interval model and conflict checks.
 -   Implement transactional approval and rejection operations.
 -   Add PostgreSQL exclusion constraint or the selected equivalent.
 -   Add concurrent booking tests.
@@ -1849,13 +1866,15 @@ campus hierarchy and manage discoverable resources.
 -   Implement pending-request edits and the approved-booking amendment
     workflow.
 
-**Exit criteria:** The system reliably prevents conflicting blocking
-reservations under concurrent requests.
+**Exit criteria:** The system reliably prevents conflicting booking and
+maintenance intervals under concurrent requests.
 
 ### Phase 4 --- Maintenance and notifications
 
--   Implement maintenance scheduling and logs.
--   Define behaviour when maintenance conflicts with existing bookings.
+-   Complete maintenance management workflows, administrative screens,
+    and logs on top of the Phase 3 interval model.
+-   Preserve the Phase 3 rule that maintenance cannot silently invalidate
+    an approved booking.
 -   Implement in-app notifications.
 -   Configure email delivery.
 -   Implement delivery failure handling.
@@ -1935,13 +1954,13 @@ phase. Do not silently convert assumptions into product policy.
 
   D-09              Who may cancel and when? Requesters and scoped admins before start; reason required. Phase 3
 
-  D-10              What if maintenance overlaps an approved booking? Explicit resolution; never silently invalidate. Phase 4
+  D-10              What if maintenance overlaps an approved booking? Reject schedule until booking is resolved. Phase 3
 
   D-11              Are resource types global or institution-configurable? Global defaults; institutional configuration if needed. Phase 2
 
   D-12              Individual assets or quantity booking? One identifiable resource per booking; quantity pools deferred. Phase 2
 
-  D-13              Opening hours and booking limits? Opening/holiday rules deferred; duration and advance limits configurable; values/scope open. Phase 3
+  D-13              Opening hours and booking limits? Calendars deferred; 4-hour max, 60-day advance, institution defaults with campus overrides. Phase 3
 
   D-14              What are utilisation definitions? Agree denominator and peak-period definitions before analytics. Phase 5
 
@@ -2017,8 +2036,9 @@ The following starting decisions are confirmed for the first implementation:
 -   **Approved changes:** Do not use the pending edit operation for an
   approved booking. An approved change requires a separate
   revalidation-and-approval workflow. The existing approved interval
-  remains in force until approval; a `BookingAmendment` record is the
-  recommended implementation.
+  remains in force until approval. Persist proposals as separate
+  `BookingAmendment` records; the amendment requester cannot approve
+  their own amendment.
 -   **Cancellation:** A requester may cancel their own pending or
   approved booking before its start. Institution Admins and properly
   scoped Campus Managers may cancel before start. Require a reason and
@@ -2036,25 +2056,11 @@ The following starting decisions are confirmed for the first implementation:
   in v1. Past approved bookings may remain approved as historical
   records.
 -   **Limits:** Enforce configurable maximum booking duration and
-  advance-booking windows. Their numeric defaults and configuration
-  scope are unresolved and must be confirmed before implementing these
-  policies.
+  advance-booking windows. Institution defaults are 4 hours maximum
+  duration and 60 days maximum advance; campuses may override them.
 
 ### Phase 3 implementation questions and dependencies
 
--   Confirm numeric defaults and scope for maximum duration and the
-  advance-booking window. Avoid shipping an unbounded policy merely
-  because the values are unset.
--   Confirm the recommended `BookingAmendment` persistence model for
-  approved-booking changes. The amendment requester cannot approve
-  their own amendment.
--   Decide whether a rejection must include a reason. Cancellation
-  reasons are required; rejection reasons have not yet been decided.
--   Reconcile maintenance scope: the booking rules/tests require
-  maintenance conflicts, but the roadmap places maintenance scheduling
-  in Phase 4. Either implement the minimal maintenance interval model
-  in Phase 3 or explicitly defer conflict checking and its tests to
-  Phase 4.
 -   Enforce that the requester membership and resource campus belong to
   the same institution on every create, edit, approval, and amendment.
   Ordinary foreign keys alone do not guarantee this cross-relation
