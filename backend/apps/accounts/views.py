@@ -29,7 +29,10 @@ class UserMeView(APIView):
         if requested_institution is not None and active_membership is None:
             raise NotFound('Institution not found.')
 
-        memberships = request.user.institution_memberships.select_related('institution')
+        memberships = (
+            request.user.institution_memberships.select_related('institution')
+            .prefetch_related('campus_assignments__campus')
+        )
         data = {
             'id': str(request.user.id),
             'email': request.user.email,
@@ -46,7 +49,14 @@ class UserMeView(APIView):
                     'role': membership.role,
                     'status': membership.status,
                     'joined_at': membership.joined_at,
-                    'campus_assignments': [],
+                    'campus_assignments': [
+                        {
+                            'id': str(assignment.campus_id),
+                            'name': assignment.campus.name,
+                            'status': assignment.campus.status,
+                        }
+                        for assignment in membership.campus_assignments.all()
+                    ],
                 }
                 for membership in memberships
             ],
