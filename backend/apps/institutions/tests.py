@@ -1,4 +1,6 @@
+import io
 import re
+from contextlib import redirect_stdout
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
@@ -636,6 +638,32 @@ class InstitutionInvitationApiTests(TestCase):
         match = re.search(r'#invite=([^\s]+)', mail.outbox[-1].body)
         self.assertIsNotNone(match, mail.outbox[-1].body)
         return match.group(1)
+
+    @override_settings(EMAIL_BACKEND='django.core.mail.backends.console.EmailBackend')
+    def test_invitation_is_printed_by_console_email_backend_after_commit(self):
+        self.client.force_authenticate(self.admin)
+        output = io.StringIO()
+
+        with redirect_stdout(output):
+            with self.captureOnCommitCallbacks(execute=True):
+                response = self.client.post(
+                    reverse('invitation-list'),
+                    {
+                        'email': 'console.invitee@example.edu',
+                        'role': InstitutionMembership.Role.STUDENT,
+                    },
+                    format='json',
+                    **self.headers,
+                )
+
+        self.assertEqual(response.status_code, 201, response.data)
+        email_output = output.getvalue()
+        self.assertIn(
+            'Subject: Invitation to join First University on UniSpace',
+            email_output,
+        )
+        self.assertIn('To: console.invitee@example.edu', email_output)
+        self.assertIn('https://app.example.test/#invite=', email_output)
 
     def test_new_user_acceptance_creates_active_membership_atomically(self):
         invitation = self._create_invitation(
