@@ -6,6 +6,12 @@ from django.db import models
 from django.db.models import Q
 from django.db.models.functions import Lower
 
+from .booking_policies import (
+    PLATFORM_MAX_ADVANCE_BOOKING_DAYS,
+    PLATFORM_MAX_BOOKING_DURATION_MINUTES,
+)
+from .timezones import validate_iana_timezone
+
 
 class Institution(models.Model):
     class Status(models.TextChoices):
@@ -18,11 +24,41 @@ class Institution(models.Model):
     email = models.EmailField(blank=True)
     phone = models.CharField(max_length=32, blank=True)
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING)
+    max_booking_duration_minutes = models.PositiveSmallIntegerField(
+        blank=True,
+        null=True,
+    )
+    max_advance_booking_days = models.PositiveSmallIntegerField(
+        blank=True,
+        null=True,
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         ordering = ['name']
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    Q(max_booking_duration_minutes__isnull=True)
+                    | Q(
+                        max_booking_duration_minutes__gte=1,
+                        max_booking_duration_minutes__lte=PLATFORM_MAX_BOOKING_DURATION_MINUTES,
+                    )
+                ),
+                name='institution_booking_duration_cap',
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(max_advance_booking_days__isnull=True)
+                    | Q(
+                        max_advance_booking_days__gte=1,
+                        max_advance_booking_days__lte=PLATFORM_MAX_ADVANCE_BOOKING_DAYS,
+                    )
+                ),
+                name='institution_booking_advance_cap',
+            ),
+        ]
 
     def __str__(self):
         return self.name
@@ -83,6 +119,20 @@ class Campus(models.Model):
     name = models.CharField(max_length=255)
     code = models.CharField(max_length=32, blank=True)
     location = models.CharField(max_length=255, blank=True)
+    timezone = models.CharField(
+        max_length=64,
+        blank=True,
+        null=True,
+        validators=[validate_iana_timezone],
+    )
+    max_booking_duration_minutes = models.PositiveSmallIntegerField(
+        blank=True,
+        null=True,
+    )
+    max_advance_booking_days = models.PositiveSmallIntegerField(
+        blank=True,
+        null=True,
+    )
     status = models.CharField(
         max_length=16,
         choices=Status.choices,
@@ -98,6 +148,26 @@ class Campus(models.Model):
                 fields=['institution', 'code'],
                 condition=~Q(code=''),
                 name='campus_inst_code_uniq',
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(max_booking_duration_minutes__isnull=True)
+                    | Q(
+                        max_booking_duration_minutes__gte=1,
+                        max_booking_duration_minutes__lte=PLATFORM_MAX_BOOKING_DURATION_MINUTES,
+                    )
+                ),
+                name='campus_booking_duration_cap',
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(max_advance_booking_days__isnull=True)
+                    | Q(
+                        max_advance_booking_days__gte=1,
+                        max_advance_booking_days__lte=PLATFORM_MAX_ADVANCE_BOOKING_DAYS,
+                    )
+                ),
+                name='campus_booking_advance_cap',
             ),
         ]
         indexes = [

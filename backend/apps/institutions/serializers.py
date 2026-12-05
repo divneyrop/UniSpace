@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from rest_framework.exceptions import NotFound
+from rest_framework.exceptions import NotFound, PermissionDenied
 
 from .invitations import create_invitation
 from .models import (
@@ -10,6 +10,7 @@ from .models import (
     MembershipCampus,
 )
 from .permissions import can_access_campus, get_active_membership
+from .timezones import validate_iana_timezone
 
 
 class RejectManagedInputMixin:
@@ -41,6 +42,13 @@ class RejectManagedInputMixin:
 class CampusSerializer(RejectManagedInputMixin, serializers.ModelSerializer):
     institution_id = serializers.UUIDField(read_only=True)
     code = serializers.CharField(required=False, allow_blank=True, max_length=32)
+    timezone = serializers.CharField(
+        required=False,
+        allow_blank=False,
+        allow_null=True,
+        max_length=64,
+        validators=[validate_iana_timezone],
+    )
 
     class Meta:
         model = Campus
@@ -50,6 +58,7 @@ class CampusSerializer(RejectManagedInputMixin, serializers.ModelSerializer):
             'name',
             'code',
             'location',
+            'timezone',
             'status',
             'created_at',
             'updated_at',
@@ -58,6 +67,18 @@ class CampusSerializer(RejectManagedInputMixin, serializers.ModelSerializer):
         validators = []
 
     def validate(self, attrs):
+        if 'timezone' in attrs:
+            if self.instance is not None:
+                membership = get_active_membership(self.context['request'])
+                if membership.role != InstitutionMembership.Role.INSTITUTION_ADMIN:
+                    raise PermissionDenied(
+                        'Only institution administrators can change a campus timezone.'
+                    )
+            if attrs['timezone'] is None:
+                if self.instance is not None:
+                    raise serializers.ValidationError(
+                        {'timezone': 'A configured campus timezone cannot be cleared.'}
+                    )
         code = attrs.get('code')
         if code:
             membership = get_active_membership(self.context['request'])

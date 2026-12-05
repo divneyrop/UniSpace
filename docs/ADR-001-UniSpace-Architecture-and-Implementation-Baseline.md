@@ -65,11 +65,9 @@ Institution lifecycle statuses are:
 - `suspended`
 
 Tenant-scoped endpoints must reject `pending` and `suspended`
-institutions with HTTP `403 Forbidden`.
-
-The current active-membership resolver rejects inactive institutions, but
-some paths return HTTP `404`. This mismatch is an implementation gap,
-not an architectural exception, and must be corrected consistently.
+institutions selected through `X-Institution-ID` with HTTP `403 Forbidden`.
+Unknown institutions and active institutions outside the caller's
+membership remain `404 Not Found` to avoid disclosing tenant existence.
 
 ### 4. Membership and role model
 
@@ -106,6 +104,15 @@ be represented as a permanent global `booked` status.
 
 Tenant-aware and campus-aware queryset scoping must be used for all
 campus, building and resource operations.
+
+Campus timezone is an IANA identifier selected for each campus. The API
+must expose it and allow only an Institution Admin to set or change it.
+There is no universal timezone default. Existing campuses remain
+unconfigured through migration until an Institution Admin deliberately
+sets their timezone; newly created campuses may also remain unset.
+Store booking instants in UTC and use the campus timezone for local
+interpretation and display; local-time operations must not proceed for
+an unconfigured campus.
 
 ### 6. Invitation model
 
@@ -145,9 +152,13 @@ The approved PostgreSQL mechanism is:
 - `tstzrange` for booking intervals.
 - `btree_gist` extension.
 - GiST indexing.
-- PostgreSQL exclusion constraints preventing overlapping conflict
-  reservations for the same resource.
+- PostgreSQL exclusion constraints preventing overlapping approved
+  bookings for the same resource, using half-open intervals `[start_at,
+  end_at)`.
 - `transaction.atomic()` for booking creation and state transitions.
+- Resource-row locking with `select_for_update()` for booking and
+  maintenance workflows; both must lock the same Resource row.
+- No shared occupancy table.
 
 Python overlap checks, serializer validation and frontend availability
 checks are supplementary. They must not replace database enforcement.
@@ -157,6 +168,14 @@ availability. Cancelled bookings stop blocking availability immediately.
 
 Approved booking amendments preserve the original approved booking slot
 until the amendment is approved.
+
+Booking lifecycle operations belong in transactional domain services,
+not generic status updates. Booking history uses dedicated immutable
+`BookingEvent` records; the booking history mechanism is not a generic
+enterprise audit framework. Availability checks read approved bookings
+and blocking maintenance records while holding the shared Resource-row
+lock. Future maintenance writers must use that same lock and availability
+contract; no shared occupancy table is introduced.
 
 ### 9. Booking lifecycle
 
@@ -174,9 +193,9 @@ State transitions must be transactional and record the actor and required
 reason. Rejection and cancellation require reasons. Editing a pending
 request keeps it pending and requires revalidation.
 
-Booking duration is limited to four hours and advance reservations are
-limited to sixty days. Institution defaults and campus overrides remain
-pending policy details and must not be invented independently.
+Platform booking limits are four hours maximum duration and sixty days
+maximum advance. Institution and campus policies may tighten these
+limits only; effective limits are the strictest applicable caps.
 
 ### 10. Database and migration discipline
 
@@ -250,29 +269,35 @@ Implemented and supported by repository code:
 - Custom JWT user model and authentication APIs.
 - Institution, membership, campus, building and invitation models.
 - Resource type, resource feature and resource models.
+- Booking and tenant booking-limit persistence models with database
+  constraints.
+- PostgreSQL `btree_gist` extension and approved-booking overlap
+  exclusion constraint.
+- Transactional booking creation, pending edits, approval, rejection,
+  cancellation and amendment services with immutable booking events.
+- Tenant- and campus-scoped booking and availability REST APIs that delegate
+  lifecycle operations to those services and reject protected client fields.
+- Maintenance scheduling, rescheduling, explicit lifecycle services,
+  tenant-scoped API actions (with filtering, detail event history, and
+  `campus_timezone_not_configured` validation), and immutable maintenance events.
+- Shared Resource-row availability locking and PostgreSQL concurrency
+  verification for booking-versus-maintenance operations.
 - Shared X-Institution-ID tenant resolution.
 - Institution, campus, building and resource APIs.
-- Resource and invitation frontend workflows.
-- Migration structure and SQLite application tests.
+- Resource, invitation, and maintenance frontend workflows (Bootstrap 5 + Vitest
+  component tests).
+- Migration structure, SQLite application tests, and 131 PostgreSQL tests.
 
 Not implemented:
 
-- Booking models and APIs.
-- PostgreSQL booking exclusion constraints.
-- Maintenance scheduling.
 - Notifications.
 - Analytics and reporting.
 
 ## Open Decisions
 
-The following decisions require architect approval before implementation:
-
-1. The exact set of booking statuses that participate in conflict
-   prevention.
-2. Shared HTTP handling for pending and suspended institution contexts,
-   including the required 403 response.
-3. Institution default booking duration and advance-window overrides,
-   including campus-level override rules.
+No new architectural decisions are required for the implemented BE-005
+booking API. Future API additions must preserve the tenant scoping,
+domain-service, and shared availability-locking boundaries above.
 
 ## References
 
