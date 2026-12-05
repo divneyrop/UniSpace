@@ -1,16 +1,16 @@
-from datetime import timezone as datetime_timezone
-
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
 from django.utils import timezone
-from django.utils.dateparse import parse_datetime
 
 from apps.institutions.models import (
     Institution,
     InstitutionMembership,
 )
 from apps.institutions.permissions import can_access_campus
-from apps.institutions.timezones import get_campus_timezone
+from apps.institutions.timezones import (
+    get_campus_timezone,
+    parse_campus_datetime,
+)
 from apps.resources.models import Resource
 
 from .availability import (
@@ -116,35 +116,11 @@ def _ensure_resource_bookable(resource):
 
 
 def _parse_campus_datetime(value, campus, field_name):
-    if not isinstance(value, str):
-        raise BookingValidationError(
-            {field_name: 'An offset-aware ISO 8601 timestamp is required.'}
-        )
-    parsed = parse_datetime(value)
-    if parsed is None or timezone.is_naive(parsed):
-        raise BookingValidationError(
-            {field_name: 'An offset-aware ISO 8601 timestamp is required.'}
-        )
     try:
-        campus_timezone = get_campus_timezone(campus)
+        return parse_campus_datetime(value, campus, field_name)
     except DjangoValidationError as error:
-        raise BookingValidationError(
-            {'timezone': 'A campus timezone must be configured.'}
-        ) from error
-    campus_local = parsed.astimezone(campus_timezone)
-    if (
-        parsed.utcoffset() != campus_local.utcoffset()
-        or parsed.replace(tzinfo=None) != campus_local.replace(tzinfo=None)
-    ):
-        raise BookingValidationError(
-            {
-                field_name: (
-                    'The supplied UTC offset does not match the campus '
-                    'timezone at that instant.'
-                )
-            }
-        )
-    return parsed.astimezone(datetime_timezone.utc)
+        detail = error.message_dict if hasattr(error, 'message_dict') else error.messages
+        raise BookingValidationError(detail) from error
 
 
 def _parse_interval(start_at, end_at, campus):

@@ -275,8 +275,10 @@ Implemented and supported by repository code:
   exclusion constraint.
 - Transactional booking creation, pending edits, approval, rejection,
   cancellation and amendment services with immutable booking events.
-- Shared Resource-row availability locking and minimal maintenance
-  interval persistence/query support.
+- Maintenance scheduling, rescheduling, explicit lifecycle services,
+  tenant-scoped API actions, and immutable maintenance events.
+- Shared Resource-row availability locking and PostgreSQL concurrency
+  verification for booking-versus-maintenance operations.
 - Shared X-Institution-ID tenant resolution.
 - Institution, campus, building and resource APIs.
 - Resource and invitation frontend workflows.
@@ -285,7 +287,6 @@ Implemented and supported by repository code:
 Not implemented:
 
 - Booking APIs.
-- Full maintenance scheduling and lifecycle workflows.
 - Notifications.
 - Analytics and reporting.
 

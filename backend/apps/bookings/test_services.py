@@ -30,6 +30,10 @@ from .models import (
     BookingEvent,
     MaintenanceRecord,
 )
+from .maintenance_services import (
+    complete_maintenance,
+    create_maintenance,
+)
 from .services import (
     approve_amendment,
     approve_booking,
@@ -111,16 +115,22 @@ class BookingServiceFixtureMixin(BookingFixturesMixin):
         return create_booking(**values)
 
     def maintenance(self, start_at, end_at, *, status=None):
-        record = MaintenanceRecord(
-            resource=self.resource,
+        campus_timezone = ZoneInfo(self.campus.timezone)
+        record = create_maintenance(
+            actor=self.admin,
+            resource_id=self.resource.pk,
+            start_at=start_at.astimezone(campus_timezone).isoformat(),
+            end_at=end_at.astimezone(campus_timezone).isoformat(),
             issue='Scheduled inspection',
-            start_at=start_at,
-            end_at=end_at,
-            status=status or MaintenanceRecord.Status.SCHEDULED,
-            created_by=self.admin,
         )
-        record.full_clean()
-        record.save()
+        if status == MaintenanceRecord.Status.COMPLETED:
+            return complete_maintenance(
+                actor=self.admin,
+                maintenance_id=record.pk,
+                reason='Inspection complete',
+            )
+        if status not in (None, MaintenanceRecord.Status.SCHEDULED):
+            raise ValueError(f'Unsupported maintenance fixture status: {status}')
         return record
 
     def approve(self, booking):

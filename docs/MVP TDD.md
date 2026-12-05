@@ -834,7 +834,8 @@ Suggested fields:
 -   `issue`
 -   `start_at`
 -   `end_at`
--   `status` --- scheduled, in progress, completed, cancelled.
+-   `status` --- exactly `scheduled`, `in_progress`, `completed`, or
+    `cancelled`; only the first two block availability.
 -   `resolution` --- nullable.
 -   `created_by_id`
 -   `created_at`
@@ -842,6 +843,17 @@ Suggested fields:
 
 The SRS includes date, issue, resolution, and status. Start/end
 timestamps are recommended to support partial-day maintenance.
+
+Maintenance state changes use explicit domain operations only:
+
+-   `scheduled` may transition to `in_progress`, `completed`, or `cancelled`.
+-   `in_progress` may transition to `completed` or `cancelled`.
+-   `completed` and `cancelled` are terminal. Reopening requires a new
+    maintenance record.
+
+Record creation, rescheduling, and each state transition in immutable
+`MaintenanceEvent` history with actor, timestamp, event type, before/after
+state including intervals, and any supplied reason.
 
 #### Notification
 
@@ -1180,8 +1192,16 @@ The backend contract is:
   occupancy table.
 
 BE-003 supplies the minimal `MaintenanceRecord` persistence needed for
-these queries; it does not implement maintenance scheduling or lifecycle
-operations. BE-004 must reuse this contract.
+these queries. BE-004 implements maintenance lifecycle operations and
+must reuse this contract.
+
+### 9.9 Maintenance API boundary
+
+Maintenance writes are exposed through tenant-scoped endpoints backed by
+domain services. The collection supports list and create; detail supports
+read only. Rescheduling and state transitions use explicit action
+endpoints. Do not expose generic `PATCH` or `DELETE` operations that can
+bypass lifecycle validation, availability checks, or event history.
 
 ------------------------------------------------------------------------
 
@@ -1362,7 +1382,11 @@ serializers and tests.
                                       `POST /amendments/{id}/reject/`
 
   Maintenance                         `GET /maintenance/`, `POST /maintenance/`,
-                                      `PATCH /maintenance/{id}/`
+                                      `GET /maintenance/{id}/`,
+                                      `POST /maintenance/{id}/reschedule/`,
+                                      `POST /maintenance/{id}/start/`,
+                                      `POST /maintenance/{id}/complete/`,
+                                      `POST /maintenance/{id}/cancel/`
 
   Notifications                       `GET /notifications/`, `POST /notifications/{id}/read/`,
                                       `POST /notifications/read-all/`
@@ -1372,8 +1396,8 @@ serializers and tests.
                                       `GET /analytics/campuses/`
   -------------------------------------------------------------------------------------------------
 
-These are proposed endpoint names. Confirm exact route structure before
-implementation and keep it consistent.
+Maintenance route structure is confirmed for BE-004. Maintenance state
+is never writable through generic `PATCH`.
 
 ### 12.3 HTTP status guidance
 
