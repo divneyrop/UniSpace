@@ -389,6 +389,38 @@ class BookingEvent(models.Model):
         return f'{self.booking_id} - {self.get_event_type_display()}'
 
 
+class MaintenanceRecordQuerySet(models.QuerySet):
+    protected_fields = {
+        'resource',
+        'resource_id',
+        'start_at',
+        'end_at',
+        'issue',
+        'status',
+        'resolution',
+    }
+
+    def update(self, **kwargs):
+        if self.protected_fields.intersection(kwargs):
+            raise ValidationError(
+                'Change maintenance through maintenance services.'
+            )
+        return super().update(**kwargs)
+
+    def bulk_update(self, objs, fields, batch_size=None):
+        if self.protected_fields.intersection(fields):
+            raise ValidationError(
+                'Change maintenance through maintenance services.'
+            )
+        return super().bulk_update(objs, fields, batch_size=batch_size)
+
+    def bulk_create(self, objs, *args, **kwargs):
+        raise ValidationError('Create maintenance records through maintenance services.')
+
+    def delete(self):
+        raise ValidationError('Maintenance history records cannot be deleted.')
+
+
 class MaintenanceRecord(models.Model):
     class Status(models.TextChoices):
         SCHEDULED = 'scheduled', 'Scheduled'
@@ -397,6 +429,21 @@ class MaintenanceRecord(models.Model):
         CANCELLED = 'cancelled', 'Cancelled'
 
     BLOCKING_STATUSES = (Status.SCHEDULED, Status.IN_PROGRESS)
+    objects = MaintenanceRecordQuerySet.as_manager()
+    ALLOWED_TRANSITIONS = {
+        Status.SCHEDULED: {
+            Status.IN_PROGRESS,
+            Status.COMPLETED,
+            Status.CANCELLED,
+        },
+        Status.IN_PROGRESS: {
+            Status.COMPLETED,
+            Status.CANCELLED,
+        },
+        Status.COMPLETED: set(),
+        Status.CANCELLED: set(),
+    }
+    _SERVICE_WRITE_TOKEN = object()
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     resource = models.ForeignKey(
@@ -428,6 +475,17 @@ class MaintenanceRecord(models.Model):
                 condition=Q(end_at__gt=F('start_at')),
                 name='maintenance_positive_interval',
             ),
+            models.CheckConstraint(
+                condition=Q(
+                    status__in=[
+                        'scheduled',
+                        'in_progress',
+                        'completed',
+                        'cancelled',
+                    ]
+                ),
+                name='maintenance_valid_status',
+            ),
         ]
         indexes = [
             models.Index(
@@ -437,7 +495,10 @@ class MaintenanceRecord(models.Model):
         ]
 
     def clean(self):
+        super().clean()
         errors = {}
+        if self.status not in self.Status.values:
+            errors['status'] = 'Select a valid maintenance status.'
         for field_name in ('start_at', 'end_at'):
             value = getattr(self, field_name)
             if value is not None and not timezone.is_aware(value):
@@ -453,5 +514,105 @@ class MaintenanceRecord(models.Model):
         if errors:
             raise ValidationError(errors)
 
+    def save(self, *args, _service_write_token=None, **kwargs):
+        is_new = self._state.adding
+        if is_new:
+            if _service_write_token is not self._SERVICE_WRITE_TOKEN:
+                raise ValidationError(
+                    'Create maintenance records through maintenance services.'
+                )
+        else:
+            previous = (
+                type(self).objects.filter(pk=self.pk)
+                .values('resource_id', 'start_at', 'end_at', 'issue', 'status', 'resolution')
+                .first()
+            )
+            if previous is None:
+                raise ValidationError('Maintenance record no longer exists.')
+            protected_fields = (
+                'resource_id',
+                'start_at',
+                'end_at',
+                'issue',
+                'status',
+                'resolution',
+            )
+            changed_fields = [
+                field
+                for field in protected_fields
+                if getattr(self, field) != previous[field]
+            ]
+            if changed_fields:
+                if _service_write_token is not self._SERVICE_WRITE_TOKEN:
+                    raise ValidationError(
+                        'Change maintenance through maintenance services.'
+                    )
+                if self.status != previous['status'] and self.status not in (
+                    self.ALLOWED_TRANSITIONS.get(previous['status'], set())
+                ):
+                    raise ValidationError(
+                        {'status': 'This maintenance status transition is not permitted.'}
+                    )
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError('Maintenance history records cannot be deleted.')
+
     def __str__(self):
         return f'{self.resource} maintenance ({self.start_at} - {self.end_at})'
+
+
+class MaintenanceEventQuerySet(models.QuerySet):
+    def update(self, **kwargs):
+        raise ValidationError('Maintenance events are immutable.')
+
+    def delete(self):
+        raise ValidationError('Maintenance events are immutable.')
+
+    def bulk_update(self, objs, fields, batch_size=None):
+        raise ValidationError('Maintenance events are immutable.')
+
+
+class MaintenanceEvent(models.Model):
+    class Type(models.TextChoices):
+        MAINTENANCE_CREATED = 'maintenance_created', 'Maintenance created'
+        MAINTENANCE_RESCHEDULED = 'maintenance_rescheduled', 'Maintenance rescheduled'
+        MAINTENANCE_STARTED = 'maintenance_started', 'Maintenance started'
+        MAINTENANCE_COMPLETED = 'maintenance_completed', 'Maintenance completed'
+        MAINTENANCE_CANCELLED = 'maintenance_cancelled', 'Maintenance cancelled'
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    maintenance = models.ForeignKey(
+        MaintenanceRecord,
+        on_delete=models.PROTECT,
+        related_name='events',
+    )
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name='maintenance_events',
+    )
+    event_type = models.CharField(max_length=32, choices=Type.choices)
+    occurred_at = models.DateTimeField(auto_now_add=True)
+    previous_state = models.JSONField(blank=True, null=True)
+    new_state = models.JSONField(blank=True, null=True)
+    reason = models.TextField(blank=True)
+
+    objects = MaintenanceEventQuerySet.as_manager()
+
+    class Meta:
+        ordering = ['occurred_at', 'id']
+        indexes = [
+            models.Index(
+                fields=['maintenance', 'occurred_at'],
+                name='maintenance_event_time_idx',
+            ),
+        ]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError('Maintenance events are immutable.')
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError('Maintenance events are immutable.')

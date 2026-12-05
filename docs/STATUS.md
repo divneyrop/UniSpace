@@ -68,25 +68,23 @@ Completed:
 - Booking model validation for interval shape, time bounds, status of
   requester membership and institution, resource status, and tenant
   consistency.
+- Transactional booking lifecycle services and maintenance scheduling
+  lifecycle/API, including immutable events and shared Resource-row locking.
 - Tenant-scoped, role-scoped and campus-scoped resource discovery and management APIs.
 - React login, session refresh, institution selection, role-aware navigation and invitation UI.
 - React resource discovery and resource-management UI.
 
 In Progress:
-- Phase 3 booking workflow implementation, beginning with model persistence
-  and PostgreSQL integrity foundation.
+- Booking REST API contract and implementation; domain services and
+  maintenance scheduling are implemented.
 
 Not Started:
-- Booking creation, editing, approval, rejection, cancellation and amendment workflows.
-- Maintenance scheduling.
 - Notifications and notification delivery.
 - Analytics and utilisation reporting.
 - QR, M-Pesa, AI, real-time updates and exam scheduling.
 
 Blocked:
 - None for the handoff itself.
-- PostgreSQL-specific booking verification is blocked until a PostgreSQL role
-  with test-database creation permission is available.
 
 IMPORTANT:
 Only mark functionality complete when implementation and
@@ -172,8 +170,9 @@ Django Apps:
   campus/building management and invitations.
 - resources: resource types, features and tenant-scoped resource management.
 - bookings: booking persistence and PostgreSQL overlap constraints,
-  transactional lifecycle services, immutable booking events, and the
-  shared availability contract; no serializers or APIs yet.
+  transactional booking lifecycle services, maintenance scheduling
+  services/API, immutable booking and maintenance events, and shared
+  availability locking; booking REST APIs remain unimplemented.
 - notifications: Django app shell only; no implemented models or APIs.
 - analytics: Django app shell only; no implemented models or APIs.
 
@@ -188,6 +187,8 @@ Implemented Models:
 - InstitutionInvitation / InstitutionInvitationEvent: invitation lifecycle and audit events.
 - ResourceType / ResourceFeature / ResourceFeatureLink / Resource:
   resource catalog and institution-scoped inventory.
+- Booking / BookingAmendment / BookingEvent / MaintenanceRecord /
+  MaintenanceEvent: booking lifecycle persistence and immutable histories.
 
 Implemented API Endpoints:
 - POST /api/v1/auth/token/: JWT login.
@@ -203,6 +204,9 @@ Implemented API Endpoints:
 - Create/list/resend/revoke/preview/accept endpoints for /api/v1/invitations/.
 - CRUD and activate/deactivate endpoints for /api/v1/resources/.
 - CRUD endpoints for /api/v1/resource-types/ and /api/v1/resource-features/.
+- Tenant-scoped maintenance list/create/detail endpoints and explicit
+  reschedule, start, complete, and cancel actions. Generic PATCH/DELETE
+  are not exposed.
 
 Authentication:
 - Simple JWT access and refresh tokens.
@@ -231,9 +235,9 @@ Booking Conflict Enforcement:
 - Model validation enforces positive future intervals, the platform's
   4-hour/60-day caps, stricter institution/campus overrides, active
   membership/institution/resource and same-institution consistency.
-- Booking transaction services lock Resource rows and check approved
-  bookings plus blocking maintenance records. Booking APIs and full
-  maintenance scheduling/lifecycle workflows are not implemented.
+- Booking and maintenance services lock the same Resource rows and check
+  approved bookings plus blocking maintenance records. Maintenance writes
+  return `maintenance_booking_conflict` without changing bookings.
 
 Database Extensions and Constraints:
 - Institutions, resources and invitations use UUIDs, unique constraints and indexes.
@@ -283,7 +287,7 @@ Database: PostgreSQL (configured); SQLite is available for local fallback
 
 Latest Applied Migration:
 - institutions 0006_campus_timezone
-- bookings 0001_initial
+- bookings 0003_maintenanceevent_and_more
 - resources 0001_initial
 - accounts 0002_user_email_verified_at
 
@@ -329,10 +333,14 @@ Data Migration Risks:
 Last Test Run: 2026-12-05
 
 Backend:
-- PostgreSQL: 72 account, institution, resource and booking tests passed.
+- PostgreSQL: 114 tests passed across accounts (17), institutions (32),
+  resources (13), booking persistence (10), booking services (20),
+  maintenance domain (16), and maintenance API (6).
 - SQLite: 67 tests passed and the five PostgreSQL-only exclusion tests were
   skipped (72 tests total).
 - Booking exclusion behavior and migration were verified on PostgreSQL.
+- The PostgreSQL booking-approval versus maintenance-scheduling race passed
+  using independent worker connections and a synchronization barrier.
 - Campus-local UTC conversion, spring/fall DST transitions, API
   validation and timezone-change permissions passed.
 
@@ -347,8 +355,9 @@ PostgreSQL Verification:
 - Exclusion constraint: Migration applied and PostgreSQL test cases passed
   for overlap rejection, adjacency, pending/cancelled rows and distinct
   resources.
-- At the BE-002 checkpoint, concurrent approval/maintenance workflows
-  were not yet applicable because booking services were not implemented.
+- Booking approval and maintenance scheduling use the same locked Resource
+  row; the concurrent race test verified they cannot both reserve overlapping
+  blocking intervals.
 
 Test Commands:
 - `python manage.py test apps.accounts.tests apps.institutions.tests apps.resources.tests apps.bookings.tests` - 72 passed on PostgreSQL.
@@ -357,8 +366,18 @@ Test Commands:
 - `python manage.py migrate institutions --noinput` - campus timezone
   migration applied on PostgreSQL; existing campus count stayed at 1 and
   its timezone remained null.
+- `python manage.py test apps.accounts.tests --keepdb --noinput` - 17 passed.
+- `python manage.py test apps.institutions.tests --keepdb --noinput` - 32 passed.
+- `python manage.py test apps.resources.tests --keepdb --noinput` - 13 passed.
+- `python manage.py test apps.bookings.tests --keepdb --noinput` - 10 passed.
+- `python manage.py test apps.bookings.test_services --keepdb --noinput` - 20 passed.
+- `python manage.py test apps.bookings.test_maintenance --keepdb --noinput` - 16 passed, including the booking-versus-maintenance concurrency test.
+- `python manage.py test apps.bookings.test_maintenance_api --keepdb --noinput` - 6 passed.
+- `python manage.py migrate bookings --noinput` - maintenance migration applied.
+- `python manage.py showmigrations bookings` - migrations 0001, 0002, and 0003 applied.
 - `python manage.py makemigrations --check --dry-run` - no changes detected.
 - `python manage.py check` - no issues.
+- `git diff --check` - passed.
 - `npm run build` - passed; 83 modules transformed.
 - `npm run lint` - passed.
 
@@ -409,9 +428,9 @@ Proposed but Not Approved:
 
 | ID | Issue | Severity | Impact | Status |
 |---|---|---|---|---|
-| BUG-001 | Booking APIs and full maintenance workflows are not implemented | Critical | Booking actions are not exposed over REST; maintenance cannot yet be scheduled through its own lifecycle | Open |
+| BUG-001 | Booking APIs are not implemented | Critical | Booking actions are not exposed over REST | Open |
 | BUG-002 | Booking services must require campus timezone configuration before interpreting local times | High | Booking operations must be blocked until campus timezone is configured | Resolved in BE-003 services |
-| BUG-003 | Maintenance, notifications and analytics are unimplemented | Medium | Follow-on MVP features unavailable | Open |
+| BUG-003 | Notifications and analytics are unimplemented | Medium | Follow-on MVP features unavailable | Open |
 | BUG-004 | Frontend booking navigation leads to placeholders | Medium | User workflow incomplete | Open |
 | BUG-005 | Multi-label Django test discovery can collide on app test modules | Low | Prefer explicit app test labels | Open |
 
@@ -421,9 +440,8 @@ Technical Debt:
   test modules are to be run without explicit labels.
 
 Security Concerns:
-- Booking endpoints must reuse tenant membership and campus-scoping helpers.
-- Booking approval locks the Resource row; future maintenance writers must
-  use the same lock and availability contract.
+- Future booking endpoints must reuse tenant membership and campus-scoping
+  helpers. Booking and maintenance services share Resource-row locking.
 
 Performance Concerns:
 - PostgreSQL exclusion constraint creates GiST backing index; measure
@@ -447,43 +465,48 @@ block the persistence ticket.
 
 # 10. CURRENT TASK
 
-Ticket ID: UNISPACE-BE-003
-Title: Booking domain services and lifecycle
+Ticket ID: UNISPACE-BE-004
+Title: Maintenance scheduling and shared availability integrity
 
 Status:
-Implemented and verified against PostgreSQL. Booking REST endpoints,
-notifications, and full maintenance scheduling remain out of scope.
+Complete. Focused maintenance, API, PostgreSQL concurrency, broader
+regressions, system checks, migration checks, and development-database
+migration have been verified.
 
 Objective:
-Implement transactional booking lifecycle services, resource-row
-availability locking, immutable booking history, and the minimal
-maintenance interval persistence/query contract.
+Implement tenant-scoped maintenance scheduling and lifecycle operations
+that coordinate with booking approval through the shared availability and
+Resource-row locking contract.
 
 Scope:
-- Create, edit, approve, reject, cancel, and amend bookings.
-- Enforce tenant/campus authorization, campus timezone validation, and
-  platform and stricter tenant booking policies.
-- Check approved bookings and blocking maintenance while holding the
-  shared Resource row lock.
-- Add immutable `BookingEvent` history and minimal `MaintenanceRecord`
-  persistence.
-- Add lifecycle, integrity, rollback, and PostgreSQL concurrency tests.
+- Create/reschedule maintenance and explicitly start, complete, or cancel.
+- Enforce the four approved statuses and permitted state transitions.
+- Enforce Institution Admin and assigned Campus Manager authorization,
+  including no platform-superuser tenant bypass.
+- Validate campus-local offset-aware times and normalize accepted values
+  to UTC.
+- Check approved bookings and blocking maintenance while holding the same
+  Resource row lock as booking approval.
+- Record immutable `MaintenanceEvent` history and expose explicit API
+  actions without generic update/delete.
 
 Out of Scope:
-- REST API endpoints and frontend booking work.
-- Notifications and full maintenance scheduling/lifecycle workflows.
+- Maintenance frontend, notifications, analytics, recurring maintenance,
+  and separate maintenance approval workflows.
 
 Acceptance Criteria:
-- Lifecycle operations enforce the approved TDD rules and preserve
-  immutable booking history.
-- Booking approval uses transaction-scoped Resource-row locking and
-  checks approved bookings and blocking maintenance.
-- PostgreSQL integrity and concurrent approval tests pass.
-- Migrations, system checks, and documentation accurately reflect the
-  implemented scope.
+- Only `scheduled`, `in_progress`, `completed`, and `cancelled` statuses
+  are supported, with only approved transitions.
+- Tenant authorization, timezone contract, conflict handling and immutable
+  history are enforced.
+- Booking approval and maintenance scheduling lock the same Resource row.
+- PostgreSQL concurrency proves the competing operations cannot both
+  create overlapping blocking intervals.
+- API exposes explicit lifecycle actions without unrestricted updates.
 
 Affected Areas:
 - `backend/apps/bookings/`
+- `backend/config/urls.py`
 - `docs/MVP TDD.md`
 - `docs/ADR-001-UniSpace-Architecture-and-Implementation-Baseline.md`
 - `docs/STATUS.md`
@@ -499,51 +522,60 @@ VS Code (Copilot SDK)
 # 11. LAST COMPLETED TASK
 
 Ticket:
-UNISPACE-BE-003 - Booking domain services and lifecycle
+UNISPACE-BE-004 - Maintenance scheduling and shared availability integrity
 
 Implementation Summary:
-Added transactional domain services for booking creation, pending edits,
-approval, rejection, cancellation, and approved-booking amendments.
-Offset-aware ISO 8601 inputs are checked against the campus IANA timezone
-and normalized to UTC. Services enforce active membership, campus scope,
-resource/institution state, platform and tenant policies, reasons for
-rejection/cancellation, and self-approval prevention.
+Implemented tenant-scoped maintenance scheduling and lifecycle services
+for creation, rescheduling, starting, completion and cancellation. The
+four approved statuses and permitted transitions are enforced, campus-local
+offset-aware timestamps are validated and normalized to UTC, and immutable
+maintenance events record lifecycle changes.
 
-Added immutable `BookingEvent` history, minimal `MaintenanceRecord`
-persistence, and an availability contract that locks Resource rows and
-checks approved bookings plus scheduled/in-progress maintenance.
-PostgreSQL's approved-booking exclusion constraint remains the final
-overlap guard. No booking API or full maintenance lifecycle was added.
+Maintenance writes and booking approvals lock the same Resource row,
+recheck approved bookings and blocking maintenance, and reject conflicts
+without changing approved bookings. Explicit maintenance list/create/detail
+and lifecycle-action API routes are available without generic update/delete.
+
+Files Created:
+- `backend/apps/bookings/maintenance_services.py`
+- `backend/apps/bookings/serializers.py`
+- `backend/apps/bookings/urls.py`
+- `backend/apps/bookings/migrations/0003_maintenanceevent_and_more.py`
+- `backend/apps/bookings/test_maintenance.py`
+- `backend/apps/bookings/test_maintenance_api.py`
 
 Files Modified:
-- `backend/apps/bookings/models.py`
 - `backend/apps/bookings/availability.py`
 - `backend/apps/bookings/exceptions.py`
+- `backend/apps/bookings/models.py`
 - `backend/apps/bookings/services.py`
 - `backend/apps/bookings/test_services.py`
-- `backend/apps/bookings/migrations/0002_bookingamendment_bookingevent_maintenancerecord_and_more.py`
+- `backend/apps/bookings/views.py`
+- `backend/apps/institutions/timezones.py`
+- `backend/config/urls.py`
 - `docs/MVP TDD.md`
 - `docs/ADR-001-UniSpace-Architecture-and-Implementation-Baseline.md`
 - `docs/STATUS.md`
 
 Tests Executed:
-- Focused PostgreSQL booking services: 20 passed, including concurrent
-  overlapping approvals.
-- PostgreSQL regression modules: accounts 17, institutions 32, resources
-  13, booking model/constraint 10; 92 tests passed across the five
-  executed test modules (including the focused service module).
+- PostgreSQL regression modules: 114 tests passed across accounts (17),
+  institutions (32), resources (13), booking persistence (10), booking
+  services (20), maintenance domain (16), and maintenance API (6).
+- The maintenance-domain module includes the real booking-approval versus
+  maintenance-scheduling race, using separate worker connections and a
+  synchronization barrier.
 - Django system check passed.
 - `makemigrations --check --dry-run`: no changes detected.
-- Booking lifecycle migration applied successfully to the configured
-  PostgreSQL database and test database.
+- `bookings.0003_maintenanceevent_and_more` applied successfully to the
+  configured PostgreSQL database; all three booking migrations are applied.
 - `git diff --check` passed.
 
 Review Status:
-Implemented; awaiting user review before BE-004.
+Implemented and verified; ready for review.
 
 Outstanding Issues:
-- Booking REST APIs, notifications, and full maintenance scheduling and
-  lifecycle workflows remain unimplemented.
+- Booking REST APIs, notifications, and frontend maintenance UI remain
+  follow-up work.
 - Existing campuses require deliberate timezone assignment by an
   Institution Admin before local-time booking workflows can be enabled.
 
@@ -552,26 +584,26 @@ Outstanding Issues:
 # 12. NEXT ACTION
 
 Immediate Next Task:
-After approval, implement BE-004 maintenance scheduling and lifecycle
-operations using the documented availability contract.
+After review, agree on the booking API contract and implement booking REST
+endpoints on top of the existing domain services.
 
 Reason:
-Booking domain services now check maintenance intervals, but maintenance
-records do not yet have authorized scheduling or lifecycle workflows.
-Booking APIs also remain a separate follow-up.
+Booking lifecycle services and maintenance lifecycle/API are implemented;
+booking REST endpoints remain the next backend integration step.
 
 Prerequisites:
-- Use `transaction.atomic()` and lock the same Resource row with
-  `select_for_update()` before checking or writing maintenance intervals.
-- Reuse `apps.bookings.availability` rather than introducing another
-  availability source of truth.
+- Preserve tenant membership checks and domain-service validation at the API
+  boundary; do not duplicate booking workflow logic in views.
+- Reuse existing availability and Resource-row locking services.
 
 Definition of Done:
-- Maintenance scheduling and lifecycle actions are tenant/campus scoped.
-- A maintenance interval overlapping an approved booking is rejected.
-- Maintenance writes use the shared Resource-row locking contract.
-- PostgreSQL tests cover booking-versus-maintenance concurrency.
-- Relevant tests pass and STATUS is updated with actual verification.
+- Booking endpoints expose the approved lifecycle without allowing clients
+  to set protected reviewer or lifecycle fields.
+- Tenant and campus authorization is enforced consistently.
+- API tests cover permissions, validation, stable errors and lifecycle
+  transitions.
+- PostgreSQL regression tests and system checks pass.
+- STATUS records actual verification results.
 
 ---
 
@@ -588,6 +620,9 @@ Recent Changes:
   maxima.
 - Added transactional booking lifecycle services, immutable booking
   events, and shared availability/resource-locking support.
+- Added maintenance lifecycle services, explicit tenant-scoped API actions,
+  immutable maintenance events, and PostgreSQL booking-versus-maintenance
+  concurrency verification.
 - Updated TDD, ADR and STATUS to match confirmed policies.
 
 Potential Regressions:

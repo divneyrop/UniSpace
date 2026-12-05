@@ -34,6 +34,8 @@ def assert_resource_available(
     exclude_booking_id=None,
     exclude_maintenance_id=None,
     locked_resources=None,
+    booking_conflict_class=BookingConflict,
+    maintenance_conflict_class=BookingConflict,
 ):
     if (
         not timezone.is_aware(start_at)
@@ -58,7 +60,7 @@ def assert_resource_available(
     if exclude_booking_id is not None:
         booking_conflicts = booking_conflicts.exclude(pk=exclude_booking_id)
     if booking_conflicts.exists():
-        raise BookingConflict(
+        raise booking_conflict_class(
             'The resource is no longer available for the requested interval.'
         )
 
@@ -73,7 +75,7 @@ def assert_resource_available(
             pk=exclude_maintenance_id
         )
     if maintenance_conflicts.exists():
-        raise BookingConflict(
+        raise maintenance_conflict_class(
             'The resource is unavailable during the requested interval.'
         )
     return resource

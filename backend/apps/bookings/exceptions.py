@@ -24,3 +24,35 @@ class BookingStateError(BookingDomainError):
 
 class BookingConflict(BookingDomainError):
     code = 'booking_conflict'
+
+
+class MaintenanceDomainError(Exception):
+    code = 'maintenance_error'
+
+    def __init__(self, detail):
+        self.detail = detail
+        super().__init__(str(detail))
+
+
+class MaintenanceValidationError(MaintenanceDomainError):
+    code = 'invalid_maintenance'
+
+
+class MaintenancePermissionDenied(MaintenanceDomainError):
+    code = 'maintenance_permission_denied'
+
+
+class MaintenanceNotFound(MaintenanceDomainError):
+    code = 'maintenance_not_found'
+
+
+class MaintenanceStateError(MaintenanceDomainError):
+    code = 'invalid_maintenance_state'
+
+
+class MaintenanceConflict(MaintenanceDomainError):
+    code = 'maintenance_conflict'
+
+
+class MaintenanceBookingConflict(MaintenanceConflict):
+    code = 'maintenance_booking_conflict'
