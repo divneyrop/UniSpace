@@ -105,6 +105,15 @@ be represented as a permanent global `booked` status.
 Tenant-aware and campus-aware queryset scoping must be used for all
 campus, building and resource operations.
 
+Campus timezone is an IANA identifier selected for each campus. The API
+must expose it and allow only an Institution Admin to set or change it.
+There is no universal timezone default. Existing campuses remain
+unconfigured through migration until an Institution Admin deliberately
+sets their timezone; newly created campuses may also remain unset.
+Store booking instants in UTC and use the campus timezone for local
+interpretation and display; local-time operations must not proceed for
+an unconfigured campus.
+
 ### 6. Invitation model
 
 Institution invitations use:
