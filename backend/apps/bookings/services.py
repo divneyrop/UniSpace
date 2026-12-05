@@ -304,6 +304,41 @@ def create_booking(
 
 
 @transaction.atomic
+def check_resource_availability(
+    *,
+    actor,
+    requester_membership_id,
+    resource_id,
+    start_at,
+    end_at,
+):
+    membership = _get_membership(actor, requester_membership_id)
+    resource = _get_resource(resource_id)
+    _ensure_resource_access(membership, resource)
+    _ensure_resource_bookable(resource)
+
+    locked_resources = lock_resources_for_availability([resource_id])
+    resource = locked_resources[str(resource_id)]
+    _ensure_resource_access(membership, resource)
+    _ensure_resource_bookable(resource)
+    parsed_start, parsed_end = _parse_interval(
+        start_at,
+        end_at,
+        resource.building.campus,
+    )
+    try:
+        assert_resource_available(
+            resource_id,
+            parsed_start,
+            parsed_end,
+            locked_resources=locked_resources,
+        )
+    except BookingConflict:
+        return False
+    return True
+
+
+@transaction.atomic
 def edit_pending_booking(
     *,
     actor,
