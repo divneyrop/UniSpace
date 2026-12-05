@@ -619,8 +619,10 @@ Suggested fields:
 -   `email`
 -   `phone`
 -   `status` --- e.g. pending, active, suspended.
--   `max_booking_duration_minutes` --- default `240`.
--   `max_advance_booking_days` --- default `60`.
+-   `max_booking_duration_minutes` --- optional stricter limit; `null`
+    inherits the platform maximum of 240 minutes.
+-   `max_advance_booking_days` --- optional stricter limit; `null`
+    inherits the platform maximum of 60 days.
 -   `created_at`
 -   `updated_at`
 
@@ -694,10 +696,10 @@ Suggested fields:
 -   `location`
 -   `timezone` --- IANA timezone used to interpret and display campus
     schedules; default `Africa/Nairobi` for the initial rollout.
--   `max_booking_duration_minutes` --- nullable override; otherwise use
-    the institution default.
--   `max_advance_booking_days` --- nullable override; otherwise use the
-    institution default.
+-   `max_booking_duration_minutes` --- optional stricter limit, further
+    capped by the institution and platform maximums.
+-   `max_advance_booking_days` --- optional stricter limit, further
+    capped by the institution and platform maximums.
 -   `status`
 -   `created_at`
 -   `updated_at`
@@ -1061,15 +1063,13 @@ enable it. Run the exclusion-constraint and concurrency tests against
 PostgreSQL, not SQLite.
 
 The booking exclusion constraint does not cover maintenance records in a
-separate table. Serialize booking approvals and maintenance scheduling on
-the same resource row inside their database transactions (or use one
-shared occupancy table), and add a PostgreSQL concurrency test for that
-cross-model race.
-
-Alternative design: use a dedicated reservation/occupancy table whose
-rows represent blocking intervals, with an exclusion constraint
-independent of the booking workflow. Choose one approach and document
-it; do not implement two conflicting sources of truth.
+separate table. Booking approval and maintenance scheduling must both
+lock the same Resource row with `select_for_update()` inside
+`transaction.atomic()` before checking or writing blocking intervals.
+Keep the booking table as the booking source of truth; do not add a
+shared occupancy table. Add a PostgreSQL concurrency test for the
+booking-versus-maintenance race when maintenance scheduling is
+implemented.
 
 ### 9.5 Transactional booking approval
 
@@ -1084,15 +1084,17 @@ Recommended sequence:
 2.  Load the booking and verify it is pending.
 3.  Resolve the reviewer's active institution membership and verify the
     role and campus scope. Do not grant a platform-admin bypass.
-4.  Re-check resource lifecycle state.
-5.  Re-check maintenance overlaps and reject approval if a maintenance
+4.  Lock the booking's Resource row with `select_for_update()`; all
+    maintenance scheduling workflows must take the same lock.
+5.  Re-check resource lifecycle state.
+6.  Re-check maintenance overlaps and reject approval if a maintenance
     interval blocks the requested resource/time.
-6.  Re-check other blocking bookings.
-7.  Update status to approved and record reviewer/time.
-8.  Let the database exclusion constraint provide the final concurrency
+7.  Re-check other blocking bookings.
+8.  Update status to approved and record reviewer/time.
+9.  Let the database exclusion constraint provide the final concurrency
     guarantee.
-9.  Commit.
-10. Create notification records after successful state change; send
+10. Commit.
+11. Create notification records after successful state change; send
     email after commit.
 
 If the database constraint rejects the approval, return HTTP `409` with
@@ -1130,9 +1132,9 @@ report approval success.
 -   Record who made state transitions and why where a reason is required.
 -   Require a rejection reason and a cancellation reason; record both in
     the audit trail.
--   Enforce a maximum duration of 4 hours and a maximum advance-booking
-    window of 60 days. Institution defaults apply, with campus-level
-    overrides.
+-   Enforce platform maximums of 4 hours duration and 60 days advance.
+    Institution and campus settings may tighten these limits only; the
+    effective value is the strictest configured cap.
 
 Campus opening-hour schedules, holiday calendars, recurring bookings,
 and special operating-day rules are deferred from booking v1.
@@ -1661,11 +1663,11 @@ authorized Institution Admins/Campus Managers can cancel before start
 only, with a required reason and audit record; cancellation at/after
 start is rejected. Rejections also require a reason and audit record.
 Cancelled bookings stop blocking immediately. Past approved bookings
-are not automatically completed. Institution booking-limit defaults
-are four hours maximum duration and 60 days maximum advance, with
-campus-level overrides. Test both limits at their boundaries and verify
-campus overrides. Concurrent approval attempts cannot create overlapping
-approved bookings.
+are not automatically completed. Platform booking-limit ceilings are
+four hours maximum duration and 60 days maximum advance; institution and
+campus settings may only tighten them. Test both ceilings and stricter
+overrides at their boundaries. Concurrent approval attempts cannot create
+overlapping approved bookings.
 
 **Maintenance** - Invalid maintenance intervals are rejected. Maintenance
 blocks conflicting bookings. Scheduling maintenance that overlaps an
@@ -1960,7 +1962,7 @@ phase. Do not silently convert assumptions into product policy.
 
   D-12              Individual assets or quantity booking? One identifiable resource per booking; quantity pools deferred. Phase 2
 
-  D-13              Opening hours and booking limits? Calendars deferred; 4-hour max, 60-day advance, institution defaults with campus overrides. Phase 3
+  D-13              Opening hours and booking limits? Calendars deferred; platform caps 4 hours/60 days; institution/campus may only tighten. Phase 3
 
   D-14              What are utilisation definitions? Agree denominator and peak-period definitions before analytics. Phase 5
 
@@ -2059,9 +2061,10 @@ The following starting decisions are confirmed for the first implementation:
 -   **History:** Do not run a background job to mark bookings completed
   in v1. Past approved bookings may remain approved as historical
   records.
--   **Limits:** Enforce configurable maximum booking duration and
-  advance-booking windows. Institution defaults are 4 hours maximum
-  duration and 60 days maximum advance; campuses may override them.
+-   **Limits:** Platform maximum duration is 4 hours and platform
+  maximum advance window is 60 days. Institution and campus policies
+  may tighten these limits but may never loosen them; the strictest
+  configured cap applies.
 
 ### Phase 3 implementation questions and dependencies
 

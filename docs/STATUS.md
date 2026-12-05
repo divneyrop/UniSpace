@@ -4,10 +4,10 @@
 > ChatGPT (Principal Architect), VS Code (Builder), and Claude
 > (Reviewer / Technical Mentor).
 
-Last Updated: 2026-12-05 10:05 UTC
+Last Updated: 2026-12-05 08:39 UTC
 Updated By: VS Code (Copilot SDK)
 Current Branch: dev
-Latest Commit: 700af1282af0627d8d10e6f9e39410ce592ebcfe
+Latest Commit: 387bad6
 Overall Project Status: In Progress
 
 ---
@@ -63,16 +63,20 @@ Completed:
 - Building management.
 - Institution invitation preview, create, resend, revoke and acceptance workflows.
 - Resource types, resource features and resources.
+- Booking persistence model, tenant booking-limit caps and PostgreSQL
+  approved-booking exclusion constraint.
+- Booking model validation for interval shape, time bounds, status of
+  requester membership and institution, resource status, and tenant
+  consistency.
 - Tenant-scoped, role-scoped and campus-scoped resource discovery and management APIs.
 - React login, session refresh, institution selection, role-aware navigation and invitation UI.
 - React resource discovery and resource-management UI.
 
 In Progress:
-- Repository handoff and implementation-state documentation.
-- Phase 3 booking workflow implementation.
+- Phase 3 booking workflow implementation, beginning with model persistence
+  and PostgreSQL integrity foundation.
 
 Not Started:
-- Database-enforced booking overlap prevention.
 - Booking creation, editing, approval, rejection, cancellation and amendment workflows.
 - Maintenance scheduling.
 - Notifications and notification delivery.
@@ -205,7 +209,8 @@ Tenant Resolution:
 - X-Institution-ID is resolved against the authenticated user's active membership.
 - One active membership is auto-selected when the user belongs to exactly one active institution.
 - Multiple memberships require an explicit institution header.
-- Active institutions only are resolved by the current helper.
+- Pending/suspended institutions return 403 when selected; unknown or
+  out-of-membership active institutions remain 404.
 
 Authorization:
 - Institution Admin, Campus Manager, Lecturer and Student role constants.
@@ -214,13 +219,24 @@ Authorization:
 - Platform admin is represented by a user flag but no tenant endpoint bypass is implemented.
 
 Booking Conflict Enforcement:
-- Not implemented.
-- No booking model, API, transaction or PostgreSQL exclusion constraint exists.
+- Booking model and initial migration are implemented.
+- Only approved bookings block, with `[start_at, end_at)` intervals.
+- PostgreSQL `btree_gist` and partial GiST exclusion constraint are applied
+  to the configured development database.
+- Model validation enforces positive future intervals, the platform's
+  4-hour/60-day caps, stricter institution/campus overrides, active
+  membership/institution/resource and same-institution consistency.
+- Booking APIs, transaction services, resource-row locking and maintenance
+  scheduling are not implemented.
 
 Database Extensions and Constraints:
 - Institutions, resources and invitations use UUIDs, unique constraints and indexes.
-- No btree_gist extension or PostgreSQL booking exclusion constraint is present.
-- makemigrations --check --dry-run reports no missing migrations.
+- Booking exclusion constraint: same resource + overlapping `tstzrange`
+  `[)` only while status is `approved`.
+- Institution/campus booking-limit overrides are constrained not to exceed
+  platform caps.
+- `btree_gist` is installed in the configured PostgreSQL database.
+- `makemigrations --check --dry-run` reports no missing migrations.
 
 ## Frontend
 
@@ -260,7 +276,8 @@ Role-Based UI:
 Database: PostgreSQL (configured); SQLite is available for local fallback
 
 Latest Applied Migration:
-- institutions 0004_alter_institutioninvitation_invited_by_membership
+- institutions 0005_campus_max_advance_booking_days_and_more
+- bookings 0001_initial
 - resources 0001_initial
 - accounts 0002_user_email_verified_at
 
@@ -268,6 +285,11 @@ Pending Migrations:
 - None detected by makemigrations --check --dry-run
 
 Important Constraints:
+- Booking interval must be positive and no longer than four hours.
+- Approved booking exclusion: same resource and overlapping half-open
+  timestamp range.
+- Institution and campus booking limits can only be stricter than the
+  platform maxima (240 minutes and 60 days).
 - InstitutionMembership unique (user, institution).
 - MembershipCampus unique (membership, campus).
 - Campus unique nonblank code within institution.
@@ -278,19 +300,17 @@ Important Constraints:
 - ResourceFeatureLink unique (resource, feature).
 
 Extensions:
-- No btree_gist extension migration.
+- `btree_gist` installed by `bookings.0001_initial`.
 
 Known Schema Issues:
-- Booking app has no migration.
+- Campus IANA timezone field from the TDD has not yet been added.
 - Analytics and notifications apps have no migrations.
-- Current lifecycle helper behavior for pending/suspended tenants is not
-  consistent with the required 403 invariant.
 
 Data Migration Risks:
-- Booking implementation will require PostgreSQL range types, extension
-  setup and exclusion constraints.
-- Existing bookings were not present, so initial booking migration is
-  schema-only but must still be PostgreSQL-verified before deployment.
+- The new PostgreSQL extension and exclusion constraint were applied and
+  verified against PostgreSQL.
+- There were no existing bookings; the initial booking migration is
+  schema-only.
 
 ---
 
@@ -299,11 +319,10 @@ Data Migration Risks:
 Last Test Run: 2026-12-05
 
 Backend:
-- Unit tests: Pass (SQLite isolated test database)
-- API tests: Pass (accounts, institutions and resources)
-- Authentication tests: Pass (16 accounts tests)
-- Tenant isolation tests: Pass (27 institutions tests)
-- Booking integrity tests: Not Run
+- PostgreSQL: 67 account, institution, resource and booking tests passed.
+- SQLite: 67 tests passed; the five PostgreSQL-only exclusion tests were
+  skipped as expected.
+- Booking exclusion behavior and migration were verified on PostgreSQL.
 
 Frontend:
 - Component tests: Not Run
@@ -312,25 +331,26 @@ Frontend:
 - Lint: Pass
 
 PostgreSQL Verification:
-- btree_gist: Not Verified
-- Exclusion constraints: Not Verified
-- Concurrent booking tests: Not Verified
+- `btree_gist`: Installed by migration and verified present.
+- Exclusion constraint: Migration applied and PostgreSQL test cases passed
+  for overlap rejection, adjacency, pending/cancelled rows and distinct
+  resources.
+- Concurrent approval/maintenance workflows: Not applicable yet; workflow
+  services are not implemented.
 
 Test Commands:
-- `python manage.py test apps.accounts.tests` - blocked by configured PostgreSQL role's lack of CREATE DATABASE permission.
-- Explicit SQLite runner for `apps.accounts.tests` - 16 tests passed.
-- Explicit SQLite runner for `apps.institutions.tests` - 27 tests passed.
-- Explicit SQLite runner for `apps.resources.tests` - 13 tests passed.
+- `python manage.py test apps.accounts.tests apps.institutions.tests apps.resources.tests apps.bookings.tests` - 67 passed on PostgreSQL.
+- Same command with `DATABASE_URL=sqlite:///C:/Users/DELL/UniSpace/backend/test.sqlite3` - 67 passed, 5 PostgreSQL-only tests skipped.
+- `python manage.py migrate --noinput` - institution policy and booking migrations applied successfully on PostgreSQL.
 - `python manage.py makemigrations --check --dry-run` - no changes detected.
+- `python manage.py check` - no issues.
 - `npm run build` - passed; 83 modules transformed.
 - `npm run lint` - passed.
 
 Known Failures:
-- The configured PostgreSQL test connection cannot create a test database,
-  so PostgreSQL verification could not run.
 - The initial unlabelled Django test command discovered zero tests.
 - Multi-label test discovery can collide on `tests` modules; app-level
-  test labels were used for the successful isolated runs.
+  explicit labels were used for the verified runs.
 
 IMPORTANT:
 Never report a test as passing unless it was actually executed.
@@ -350,16 +370,20 @@ Additional Decisions:
 - Tenant hierarchy: Institution -> Campus -> Building -> Resource.
 - Institution statuses: pending, active, suspended.
 - Membership statuses: invited, active, suspended.
+- Pending and suspended selected institutions return 403; unknown or
+  out-of-membership active institutions return 404.
 - Pending booking requests do not reserve resource availability.
 - Approved bookings reserve availability.
-- v1 maximum booking duration: 4 hours.
-- v1 maximum advance window: 60 days.
+- Platform maxima: 4-hour duration and 60-day advance window; institution
+  and campus settings may only tighten them.
+- PostgreSQL `tstzrange` exclusion protects approved bookings only;
+  interval semantics are `[start_at, end_at)`.
+- Booking and maintenance workflows will lock the same Resource row;
+  shared occupancy table is not approved.
 - Approved booking amendments preserve the original approved booking slot
   until amendment approval.
 
 Proposed but Not Approved:
-- Institution lifecycle response mismatch: 403 is required by the
-  architectural invariant and 404 is currently implemented by the resolver.
 - Exact API contract details not already present in the TDD.
 
 ---
@@ -368,25 +392,24 @@ Proposed but Not Approved:
 
 | ID | Issue | Severity | Impact | Status |
 |---|---|---|---|---|
-| BUG-001 | Pending and suspended institutions may return 404 instead of invariant-required 403 | High | Security/lifecycle contract inconsistency | Open |
-| BUG-002 | Booking app is empty | Critical | Core booking MVP unavailable | Open |
-| BUG-003 | No PostgreSQL test role with CREATE DATABASE permission | High | PostgreSQL constraint and concurrency verification blocked | Open |
-| BUG-004 | Unimplemented notification and analytics apps | Medium | MVP features unavailable | Open |
-| BUG-005 | Frontend booking navigation leads to placeholders | Medium | User workflow incomplete | Open |
-| BUG-006 | Multi-label Django test discovery collides on app test module names | Low | Full-suite command is unreliable | Open |
+| BUG-001 | Booking API/workflow services and resource-row locking are not implemented | Critical | Booking actions and future maintenance coordination unavailable | Open |
+| BUG-002 | Campus IANA timezone is not stored | High | Booking local-time interpretation/display cannot be completed yet | Open |
+| BUG-003 | Maintenance, notifications and analytics are unimplemented | Medium | Follow-on MVP features unavailable | Open |
+| BUG-004 | Frontend booking navigation leads to placeholders | Medium | User workflow incomplete | Open |
+| BUG-005 | Multi-label Django test discovery can collide on app test modules | Low | Prefer explicit app test labels | Open |
 
 Technical Debt:
-- Add repeatable PostgreSQL verification tooling for local and CI environments.
+- Add a repeatable PostgreSQL verification service/configuration for CI.
 - Separate test discovery configuration or test package structure if app
-  test modules are to be run together.
+  test modules are to be run without explicit labels.
 
 Security Concerns:
-- Tenant lifecycle mismatch must be fixed consistently across tenant endpoints.
-- PostgreSQL database enforcement remains the highest-priority missing
-  booking integrity control.
+- Booking endpoints must reuse tenant membership and campus-scoping helpers.
+- Approval and maintenance services must lock the same Resource row.
 
 Performance Concerns:
-- No booking indexes, range indexes or overlap constraints exist yet.
+- PostgreSQL exclusion constraint creates GiST backing index; measure
+  additional query indexes when booking list/availability APIs exist.
 - No production analytics aggregation infrastructure is currently implemented.
 
 ---
@@ -395,39 +418,42 @@ Performance Concerns:
 
 | ID | Question | Impact | Owner | Status |
 |---|---|---|---|---|
-| DEC-001 | Which exact booking statuses participate in conflict prevention beyond pending/approved semantics? | Overlap policy and exclusion constraint | Architect | Pending |
-| DEC-002 | Should lifecycle 403 handling use one shared exception across all tenant endpoints? | API consistency and security | Architect | Pending |
-| DEC-003 | Are institution defaults and campus overrides for booking duration and advance window approved for implementation? | Booking validation policy | Architect | Pending |
+| DEC-001 | Which exact statuses block resource time? | Overlap policy and exclusion constraint | Architect | Resolved: approved only |
+| DEC-002 | What status response applies to pending/suspended institutions? | API consistency and security | Architect | Resolved: 403 |
+| DEC-003 | Can institution/campus booking policies loosen platform caps? | Booking validation policy | Architect | Resolved: no |
 
-Do not independently resolve pending architectural questions.
+Exact booking API contracts remain a follow-up design task; they do not
+block the persistence ticket.
 
 ---
 
 # 10. CURRENT TASK
 
-Ticket ID: HANDOFF-001
-Title: Engineering state review and STATUS handoff
+Ticket ID: UNISPACE-BE-001
+Title: Booking persistence and database integrity
 
 Objective:
-Record the repository's verified implementation state without overstating
-untested or unimplemented functionality.
+Implement the foundational Booking model, validation, migration and
+PostgreSQL overlap protection without booking APIs/workflows.
 
 Scope:
-- Review backend, frontend, migrations and tests.
-- Execute available verification commands.
-- Create the root STATUS.md handoff.
+- Booking model relationships and basic validation.
+- Platform and tighter tenant-level booking limits.
+- `btree_gist` extension and approved-only exclusion constraint.
+- Focused model and PostgreSQL tests.
+- Engineering status and architecture documentation updates.
 
 Out of Scope:
-- Booking implementation.
-- Notification or analytics implementation.
-- PostgreSQL service provisioning.
-- Architectural policy changes.
+- Booking API and lifecycle services.
+- Maintenance scheduling and resource-row locking implementation.
+- Frontend booking work.
 
 Acceptance Criteria:
-- STATUS.md exists at the repository root.
-- Existing implementation is accurately described.
-- Test outcomes distinguish passed, failed, not run and blocked.
-- Booking and PostgreSQL gaps are explicit.
+- Booking model/migrations exist and enforce approved overlap protection.
+- Cross-institution requester/resource relationships are rejected by
+  model validation.
+- PostgreSQL-specific behavior passes PostgreSQL tests.
+- Tests and STATUS accurately distinguish verified work from follow-ups.
 
 Affected Areas:
 - Root STATUS.md.
@@ -443,54 +469,66 @@ VS Code (Copilot SDK)
 # 11. LAST COMPLETED TASK
 
 Ticket:
-HANDOFF-001 - Engineering state review and STATUS handoff
+UNISPACE-BE-001 - Booking persistence and database integrity
 
 Implementation Summary:
-Created the repository-wide handoff after reviewing models, migrations,
-API endpoints, frontend integration, tests and git state.
+Added Booking persistence, tenant booking-limit fields, interval/tenant
+validation, PostgreSQL extension and an approved-only overlap exclusion
+constraint. No API or booking lifecycle workflow was added.
 
 Files Modified:
-- STATUS.md
+- `backend/apps/bookings/models.py`
+- `backend/apps/bookings/migrations/0001_initial.py`
+- `backend/apps/institutions/models.py`
+- `backend/apps/institutions/booking_policies.py`
+- `backend/apps/institutions/migrations/0005_campus_max_advance_booking_days_and_more.py`
+- `backend/apps/bookings/tests.py`
+- `backend/apps/institutions/tests.py`
+- `docs/MVP TDD.md`
+- `docs/ADR-001-UniSpace-Architecture-and-Implementation-Baseline.md`
+- `docs/STATUS.md`
 
 Tests Executed:
-- Accounts: 16/16 passed under isolated SQLite test configuration.
-- Institutions: 27/27 passed under isolated SQLite test configuration.
-- Resources: 13/13 passed under isolated SQLite test configuration.
-- Frontend build passed.
-- Frontend lint passed.
-- Migration consistency check passed.
-- PostgreSQL booking verification not run.
+- PostgreSQL account/institution/resource/booking suites: 67 passed.
+- SQLite account/institution/resource/booking suites: 67 passed,
+  5 PostgreSQL-only tests skipped.
+- Both institution and booking migrations applied successfully on
+  PostgreSQL.
+- Django system check passed; no missing migrations.
 
 Review Status:
-Pending
+Ready for review
 
 Outstanding Issues:
-- PostgreSQL test permissions.
-- Pending/suspended tenant 403 mismatch.
-- Booking, notification and analytics implementation.
+- Booking APIs, transactional lifecycle services, maintenance scheduling,
+  and resource-row locking remain out of scope and unimplemented.
+- Campus timezone persistence is not yet implemented.
 
 ---
 
 # 12. NEXT ACTION
 
 Immediate Next Task:
-Implement the approved booking domain and PostgreSQL conflict-constraint ticket.
+Implement tenant-scoped booking API and transactional domain services.
 
 Reason:
-Booking integrity is the highest-priority remaining MVP invariant and the
-booking app is currently empty.
+The persistence foundation exists; API operations must build on it without
+bypassing validation, membership scope, database exclusion or resource-row
+locking requirements.
 
 Prerequisites:
-- Resolve or confirm the exact booking status conflict policy.
-- Obtain PostgreSQL test credentials with CREATE DATABASE permission.
-- Confirm institution lifecycle 403 behavior.
+- Add the campus IANA timezone field and migration before local-time API
+  handling.
+- Define stable API request, response and error contracts.
+- Use `transaction.atomic()` and lock the same Resource row with
+  `select_for_update()` in booking and maintenance workflows.
 
 Definition of Done:
-- Booking models and migration exist.
-- btree_gist and tstzrange exclusion constraints are installed and tested.
-- Create and approval workflows use transaction.atomic().
-- Tenant and campus authorization are enforced.
-- Concurrent PostgreSQL overlap attempts are verified.
+- Tenant and campus authorization are enforced through existing helpers.
+- Booking creation/edit/review/cancel/amendment behavior follows the TDD.
+- Database conflicts return stable `409 booking_conflict` responses.
+- Booking and maintenance paths coordinate on Resource-row locks.
+- PostgreSQL concurrency tests cover approval and maintenance races.
 - Relevant tests pass.
 
 ---
@@ -498,32 +536,27 @@ Definition of Done:
 # 13. HANDOFF NOTES
 
 Important Context:
-- The repository worktree was clean before creating STATUS.md.
-- The latest commit only changes the MVP TDD; it does not implement
-  the booking model despite the commit title.
-- PostgreSQL is configured in the environment, but test database creation
-  is denied to the configured role.
-- SQLite test runs verify Django application behavior but not PostgreSQL
-  ranges or exclusion constraints.
+- PostgreSQL migrations and booking exclusion tests have now passed.
+- SQLite migration/test runs remain useful for portable model behavior but
+  do not prove the PostgreSQL exclusion constraint.
 
 Recent Changes:
-- Added root STATUS.md.
-- No source code or migration changes were made during this handoff.
+- Added Booking model and approved-only PostgreSQL overlap constraint.
+- Added optional institution/campus booking caps, constrained to platform
+  maxima.
+- Updated TDD, ADR and STATUS to match confirmed policies.
 
 Potential Regressions:
-- Institution lifecycle handling.
-- Cross-tenant resource, building and invitation access.
-- Campus Manager assigned-campus filtering.
-- JWT refresh and logout behavior.
+- Keep tenant-mismatch and inactive-membership validation intact.
+- Keep approved-only exclusion predicate and `[)` boundaries intact.
+- Ensure future maintenance paths lock the Resource row.
 
 Instructions to Next Agent:
-- Verify PostgreSQL behavior, not only SQLite behavior.
-- Fix the pending/suspended institution 403 contract before adding
-  additional tenant endpoints.
-- Do not mark the booking feature complete based on serializer or Python
-  overlap checks alone.
-- Preserve the existing resource and invitation implementation while
-  adding booking workflows.
+- Use the persistence model and existing tenant authorization helpers.
+- Do not add a shared occupancy table.
+- Use PostgreSQL concurrency tests; application-level overlap checks alone
+  are insufficient.
+- Preserve existing resource and invitation behavior.
 
 ---
 
