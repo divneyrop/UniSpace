@@ -191,7 +191,10 @@ class AuthenticationApiTests(TestCase):
         self.assertEqual(len(response.data['memberships']), 2)
 
     def test_me_rejects_an_institution_without_membership(self):
-        institution = Institution.objects.create(name='Other University')
+        institution = Institution.objects.create(
+            name='Other University',
+            status=Institution.Status.ACTIVE,
+        )
         self.client.force_authenticate(self.user)
 
         response = self.client.get(
@@ -200,6 +203,22 @@ class AuthenticationApiTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 404)
+
+    def test_me_forbids_inactive_institution_even_without_membership(self):
+        self.client.force_authenticate(self.user)
+
+        for status in (Institution.Status.PENDING, Institution.Status.SUSPENDED):
+            with self.subTest(status=status):
+                institution = Institution.objects.create(
+                    name=f'{status.title()} University',
+                    status=status,
+                )
+                response = self.client.get(
+                    reverse('user_me'),
+                    HTTP_X_INSTITUTION_ID=str(institution.id),
+                )
+
+                self.assertEqual(response.status_code, 403)
 
     def test_me_rejects_malformed_institution_context(self):
         self.client.force_authenticate(self.user)

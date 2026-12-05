@@ -2009,7 +2009,11 @@ The following starting decisions are confirmed for the first implementation:
   through `MembershipCampus`.
 - **Tenant status gate:** Only `active` institutions grant tenant-scoped API
   access. Both `pending` and `suspended` institutions deny that access,
-  regardless of membership status.
+  regardless of membership status, with HTTP `403 Forbidden` when selected
+  by `X-Institution-ID`. Invalid or unknown institution IDs and active
+  institutions the user does not belong to remain `404 Not Found`; this
+  preserves tenant-existence privacy without conflating lifecycle denial
+  with a missing institution.
 - **Platform/tenant boundary:** Superuser or platform-admin status does not
   bypass tenant membership or campus scoping. To test tenant workflows, a
   platform administrator must also have an explicit active membership in the
