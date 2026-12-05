@@ -169,6 +169,14 @@ availability. Cancelled bookings stop blocking availability immediately.
 Approved booking amendments preserve the original approved booking slot
 until the amendment is approved.
 
+Booking lifecycle operations belong in transactional domain services,
+not generic status updates. Booking history uses dedicated immutable
+`BookingEvent` records; the booking history mechanism is not a generic
+enterprise audit framework. Availability checks read approved bookings
+and blocking maintenance records while holding the shared Resource-row
+lock. Future maintenance writers must use that same lock and availability
+contract; no shared occupancy table is introduced.
+
 ### 9. Booking lifecycle
 
 The booking implementation must use explicit action endpoints for:
@@ -265,6 +273,10 @@ Implemented and supported by repository code:
   constraints.
 - PostgreSQL `btree_gist` extension and approved-booking overlap
   exclusion constraint.
+- Transactional booking creation, pending edits, approval, rejection,
+  cancellation and amendment services with immutable booking events.
+- Shared Resource-row availability locking and minimal maintenance
+  interval persistence/query support.
 - Shared X-Institution-ID tenant resolution.
 - Institution, campus, building and resource APIs.
 - Resource and invitation frontend workflows.
@@ -272,8 +284,8 @@ Implemented and supported by repository code:
 
 Not implemented:
 
-- Booking APIs and lifecycle workflows.
-- Maintenance scheduling.
+- Booking APIs.
+- Full maintenance scheduling and lifecycle workflows.
 - Notifications.
 - Analytics and reporting.
 

@@ -816,10 +816,12 @@ constraint remains the final conflict guard. The amendment requester
 cannot approve their own amendment.
 
 Record pending edits, approvals, rejections, cancellations, and
-amendment decisions in the existing `AuditEvent` design. Include actor,
-event type, timestamp, required reason, and a concise before/after
-description of changed fields. Keep these records append-only for
-application users and scope access through the booking's tenant.
+amendment decisions in dedicated immutable `BookingEvent` records.
+Include actor, event type, timestamp, required reason, and a concise
+before/after description of changed fields. Keep these records
+append-only for application users and scope access through the booking's
+tenant. These lifecycle records do not replace the separately proposed
+security/accountability `AuditEvent`.
 
 #### MaintenanceRecord
 
@@ -1155,6 +1157,31 @@ the resource. If a proposed maintenance interval overlaps an approved
 booking, reject the maintenance schedule until the affected booking is
 explicitly resolved. Never silently invalidate or cancel an approved
 booking.
+
+### 9.8 Availability service contract
+
+Booking approval and future maintenance writers must share one
+availability source of truth and coordinate on the same Resource row.
+The backend contract is:
+
+- `lock_resources_for_availability(resource_ids)` requires an active
+  `transaction.atomic()` block, locks Resource rows in deterministic ID
+  order, and returns the locked resources with campus and institution
+  state loaded.
+- `assert_resource_available(resource_id, start_at, end_at, ...)` requires
+  that resource lock and an aware, positive interval. It checks other
+  approved booking intervals and blocking maintenance intervals
+  (`scheduled` and `in_progress`), using half-open overlap semantics.
+- Pending bookings are not availability blockers. PostgreSQL's approved
+  booking exclusion constraint remains the final guard against concurrent
+  booking overlaps.
+- Maintenance scheduling must acquire the same Resource lock and perform
+  its conflict checks before writing. Do not introduce a shared
+  occupancy table.
+
+BE-003 supplies the minimal `MaintenanceRecord` persistence needed for
+these queries; it does not implement maintenance scheduling or lifecycle
+operations. BE-004 must reuse this contract.
 
 ------------------------------------------------------------------------
 
