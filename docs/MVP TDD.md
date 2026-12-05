@@ -1368,7 +1368,7 @@ serializers and tests.
   Resource features                   `GET /resource-features/`, `POST /resource-features/`,
                                       resource-feature assignment endpoints
 
-  Availability                        `GET /resources/{id}/availability/?start_at=...&end_at=...`
+  Availability                        `GET /bookings/availability/?resource_id=...&start_at=...&end_at=...`
 
   Bookings                            `GET /bookings/`, `POST /bookings/`, `GET /bookings/{id}/`,
                                       `PATCH /bookings/{id}/` (pending only),
@@ -1378,8 +1378,8 @@ serializers and tests.
                                       (rejection requires a reason)
 
   Approved-booking amendments         `POST /bookings/{id}/amendments/`,
-                                      `POST /amendments/{id}/approve/`,
-                                      `POST /amendments/{id}/reject/`
+                                      `POST /bookings/{id}/amendments/{amendment_id}/approve/`,
+                                      `POST /bookings/{id}/amendments/{amendment_id}/reject/`
 
   Maintenance                         `GET /maintenance/`, `POST /maintenance/`,
                                       `GET /maintenance/{id}/`,
@@ -1396,8 +1396,15 @@ serializers and tests.
                                       `GET /analytics/campuses/`
   -------------------------------------------------------------------------------------------------
 
-Maintenance route structure is confirmed for BE-004. Maintenance state
-is never writable through generic `PATCH`.
+Maintenance route structure is confirmed for BE-004. Booking routes are
+implemented in BE-005 and delegate lifecycle operations to the domain
+services. Booking state and reviewer fields are never writable through
+generic `PATCH`; only pending bookings can be edited by their requester.
+Booking lists and detail queries are scoped to active institution and
+campus access before pagination. Requesters see their own bookings, while
+Institution Admins and assigned Campus Managers may review within scope.
+Availability reports free only when neither approved bookings nor blocking
+maintenance overlaps the requested interval.
 
 ### 12.3 HTTP status guidance
 
@@ -1920,6 +1927,8 @@ campus hierarchy and manage discoverable resources.
 
 -   Implement booking model and lifecycle.
 -   Implement availability queries.
+-   Expose tenant-scoped booking and availability REST APIs over the
+    lifecycle services.
 -   Implement the minimal maintenance interval model and conflict checks.
 -   Implement transactional approval and rejection operations.
 -   Add PostgreSQL exclusion constraint or the selected equivalent.
@@ -1929,7 +1938,8 @@ campus hierarchy and manage discoverable resources.
     workflow.
 
 **Exit criteria:** The system reliably prevents conflicting booking and
-maintenance intervals under concurrent requests.
+maintenance intervals under concurrent requests, and authorised clients
+can create, review, amend and cancel bookings through the API.
 
 ### Phase 4 --- Maintenance and notifications
 
