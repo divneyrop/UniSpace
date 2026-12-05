@@ -275,6 +275,8 @@ Implemented and supported by repository code:
   exclusion constraint.
 - Transactional booking creation, pending edits, approval, rejection,
   cancellation and amendment services with immutable booking events.
+- Tenant- and campus-scoped booking and availability REST APIs that delegate
+  lifecycle operations to those services and reject protected client fields.
 - Maintenance scheduling, rescheduling, explicit lifecycle services,
   tenant-scoped API actions, and immutable maintenance events.
 - Shared Resource-row availability locking and PostgreSQL concurrency
@@ -286,15 +288,14 @@ Implemented and supported by repository code:
 
 Not implemented:
 
-- Booking APIs.
 - Notifications.
 - Analytics and reporting.
 
 ## Open Decisions
 
-The following decisions remain open:
-
-1. Exact API contracts for booking operations not specified in the TDD.
+No new architectural decisions are required for the implemented BE-005
+booking API. Future API additions must preserve the tenant scoping,
+domain-service, and shared availability-locking boundaries above.
 
 ## References
 
