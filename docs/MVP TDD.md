@@ -1198,9 +1198,12 @@ must reuse this contract.
 ### 9.9 Maintenance API boundary
 
 Maintenance writes are exposed through tenant-scoped endpoints backed by
-domain services. The collection supports list and create; detail supports
-read only. Rescheduling and state transitions use explicit action
-endpoints. Do not expose generic `PATCH` or `DELETE` operations that can
+domain services. The collection supports filtered listing (`campus_id`,
+`resource_id`, `status`, `start_from`, `end_to`), ordering, search, and create;
+detail is read-only and exposes immutable `MaintenanceEvent` history alongside
+creator and location metadata. Unconfigured campus timezones return
+`campus_timezone_not_configured`. Rescheduling and state transitions use explicit
+action endpoints. Do not expose generic `PATCH` or `DELETE` operations that can
 bypass lifecycle validation, availability checks, or event history.
 
 ------------------------------------------------------------------------
@@ -1396,7 +1399,9 @@ serializers and tests.
                                       `GET /analytics/campuses/`
   -------------------------------------------------------------------------------------------------
 
-Maintenance route structure is confirmed for BE-004. Booking routes are
+Maintenance route structure, filters, detail event history, and
+`campus_timezone_not_configured` handling are confirmed for BE-004, and the
+BE-006 maintenance frontend consumes them. Booking routes are
 implemented in BE-005 and delegate lifecycle operations to the domain
 services. Booking state and reviewer fields are never writable through
 generic `PATCH`; only pending bookings can be edited by their requester.

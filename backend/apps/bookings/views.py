@@ -1,6 +1,9 @@
 from django.shortcuts import get_object_or_404
+from django_filters import rest_framework as filters
+from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import generics
 from rest_framework.exceptions import APIException
+from rest_framework.filters import OrderingFilter, SearchFilter
 from rest_framework.permissions import BasePermission, IsAuthenticated, SAFE_METHODS
 from rest_framework.response import Response
 from rest_framework.status import (
@@ -50,6 +53,7 @@ from .serializers import (
     BookingReasonSerializer,
     BookingRecordSerializer,
     MaintenanceCreateSerializer,
+    MaintenanceDetailSerializer,
     MaintenanceReasonSerializer,
     MaintenanceRecordSerializer,
     MaintenanceRescheduleSerializer,
@@ -399,9 +403,32 @@ def _scoped_maintenance_queryset(request):
     return queryset
 
 
+class MaintenanceFilter(filters.FilterSet):
+    campus_id = filters.UUIDFilter(field_name='resource__building__campus_id')
+    resource_id = filters.UUIDFilter(field_name='resource_id')
+    status = filters.ChoiceFilter(choices=MaintenanceRecord.Status.choices)
+    start_from = filters.IsoDateTimeFilter(field_name='end_at', lookup_expr='gt')
+    end_to = filters.IsoDateTimeFilter(field_name='start_at', lookup_expr='lt')
+
+    class Meta:
+        model = MaintenanceRecord
+        fields = []
+
+
 class MaintenanceListCreateView(generics.ListAPIView):
     serializer_class = MaintenanceRecordSerializer
     permission_classes = [IsAuthenticated, CanManageMaintenance]
+    filter_backends = [DjangoFilterBackend, OrderingFilter, SearchFilter]
+    filterset_class = MaintenanceFilter
+    ordering_fields = ['start_at', 'end_at', 'created_at', 'status']
+    ordering = ['start_at']
+    search_fields = [
+        'issue',
+        'resolution',
+        'resource__name',
+        'resource__building__name',
+        'resource__building__campus__name',
+    ]
 
     def get_queryset(self):
         return _scoped_maintenance_queryset(self.request)
@@ -423,19 +450,26 @@ class MaintenanceListCreateView(generics.ListAPIView):
                 issue=values['issue'],
             )
         )
+        record = (
+            _scoped_maintenance_queryset(request)
+            .prefetch_related('events__actor')
+            .get(pk=record.pk)
+        )
         return Response(
-            MaintenanceRecordSerializer(record).data,
+            MaintenanceDetailSerializer(record).data,
             status=201,
         )
 
 
 class MaintenanceDetailView(generics.RetrieveAPIView):
-    serializer_class = MaintenanceRecordSerializer
+    serializer_class = MaintenanceDetailSerializer
     permission_classes = [IsAuthenticated, CanManageMaintenance]
     queryset = MaintenanceRecord.objects.all()
 
     def get_queryset(self):
-        return _scoped_maintenance_queryset(self.request)
+        return _scoped_maintenance_queryset(self.request).prefetch_related(
+            'events__actor'
+        )
 
 
 class MaintenanceActionView(APIView):
@@ -457,7 +491,12 @@ class MaintenanceActionView(APIView):
                 **serializer.validated_data,
             )
         )
-        return Response(MaintenanceRecordSerializer(record).data)
+        record = (
+            _scoped_maintenance_queryset(request)
+            .prefetch_related('events__actor')
+            .get(pk=record.pk)
+        )
+        return Response(MaintenanceDetailSerializer(record).data)
 
 
 class MaintenanceRescheduleView(MaintenanceActionView):

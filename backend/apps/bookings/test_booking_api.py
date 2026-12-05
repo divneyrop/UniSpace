@@ -505,3 +505,63 @@ class BookingAPITests(MaintenanceFixturesMixin, TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.data['code'], 'invalid_booking')
         self.assertFalse(Booking.objects.exists())
+
+    def test_unauthenticated_and_non_active_institution_requests_are_rejected(self):
+        unauthenticated = self.client.get(reverse('booking-list'))
+        self.assertEqual(unauthenticated.status_code, 401)
+
+        headers = self.authenticate()
+        for status in ('pending', 'suspended'):
+            self.institution.status = status
+            self.institution.save(update_fields=['status'])
+            response = self.client.get(reverse('booking-list'), **headers)
+            self.assertEqual(response.status_code, 403)
+
+    def test_amendment_conflict_returns_409_and_rolls_back(self):
+        first = self.create_through_api(payload=self.create_payload(days=2))
+        second = self.create_through_api(payload=self.create_payload(days=3))
+        admin_headers = self.authenticate(self.admin)
+        self.client.post(
+            reverse('booking-approve', args=[first.data['id']]),
+            {},
+            format='json',
+            **admin_headers,
+        )
+        self.client.post(
+            reverse('booking-approve', args=[second.data['id']]),
+            {},
+            format='json',
+            **admin_headers,
+        )
+
+        # Request an amendment on `first` into `second`'s approved interval
+        amendment = self.client.post(
+            reverse('booking-amendment-request', args=[first.data['id']]),
+            {
+                'start_at': self.interval(days=3)[0],
+                'end_at': self.interval(days=3)[1],
+            },
+            format='json',
+            **self.authenticate(),
+        )
+        self.assertEqual(amendment.status_code, 201, amendment.data)
+
+        conflict = self.client.post(
+            reverse(
+                'booking-amendment-approve',
+                args=[first.data['id'], amendment.data['id']],
+            ),
+            {},
+            format='json',
+            **self.authenticate(self.admin),
+        )
+        first_obj = Booking.objects.get(pk=first.data['id'])
+        amendment_obj = first_obj.amendments.get(pk=amendment.data['id'])
+
+        self.assertEqual(conflict.status_code, 409)
+        self.assertEqual(conflict.data['code'], 'booking_conflict')
+        self.assertEqual(amendment_obj.status, 'pending')
+        self.assertEqual(
+            first_obj.start_at,
+            datetime.fromisoformat(first.data['start_at'].replace('Z', '+00:00')),
+        )

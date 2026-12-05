@@ -149,6 +149,80 @@ class MaintenanceAPITests(MaintenanceFixturesMixin, TestCase):
         self.assertEqual(generic_patch.status_code, 405)
         self.assertEqual(cancelled.data['status'], MaintenanceRecord.Status.CANCELLED)
 
+        detail = self.client.get(
+            reverse('maintenance-detail', args=[record_id]),
+            **headers,
+        )
+        self.assertEqual(detail.status_code, 200, detail.data)
+        self.assertEqual(
+            [event['event_type'] for event in detail.data['events']],
+            [
+                'maintenance_created',
+                'maintenance_rescheduled',
+                'maintenance_started',
+                'maintenance_completed',
+            ],
+        )
+        self.assertEqual(detail.data['created_by_email'], self.admin.email)
+        self.assertEqual(detail.data['resource_name'], self.resource.name)
+        self.assertEqual(detail.data['campus_timezone'], self.campus.timezone)
+
+    def test_list_supports_filters_and_preserves_campus_isolation(self):
+        first_start, first_end = self.interval(days=2)
+        second_start, second_end = self.interval(days=6)
+        first = self.create_maintenance(
+            resource=self.resource,
+            start_at=first_start,
+            end_at=first_end,
+        )
+        second = self.create_maintenance(
+            resource=self.unassigned_resource,
+            start_at=second_start,
+            end_at=second_end,
+        )
+        admin_headers = self.authenticate(self.admin)
+
+        by_campus = self.client.get(
+            reverse('maintenance-list'),
+            {'campus_id': str(self.campus.pk)},
+            **admin_headers,
+        )
+        by_status = self.client.get(
+            reverse('maintenance-list'),
+            {'status': MaintenanceRecord.Status.SCHEDULED},
+            **admin_headers,
+        )
+        by_range = self.client.get(
+            reverse('maintenance-list'),
+            {'start_from': second_start, 'end_to': second_end},
+            **admin_headers,
+        )
+        manager_filtered = self.client.get(
+            reverse('maintenance-list'),
+            {'campus_id': str(self.unassigned_campus.pk)},
+            **self.authenticate(self.manager),
+        )
+
+        self.assertEqual([item['id'] for item in by_campus.data['results']], [str(first.pk)])
+        self.assertEqual(by_status.data['count'], 2)
+        self.assertEqual([item['id'] for item in by_range.data['results']], [str(second.pk)])
+        self.assertEqual(manager_filtered.data['count'], 0)
+
+    def test_unconfigured_campus_timezone_returns_stable_error_code(self):
+        payload = self.create_payload()
+        self.campus.timezone = None
+        self.campus.save(update_fields=['timezone'])
+        response = self.client.post(
+            reverse('maintenance-list'),
+            payload,
+            format='json',
+            **self.authenticate(self.admin),
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data['code'], 'campus_timezone_not_configured')
+        self.assertFalse(MaintenanceRecord.objects.exists())
+
     def test_conflict_returns_stable_409_domain_code(self):
         start_at, end_at = self.interval()
         booking = self.create_pending_booking(start_at, end_at)
