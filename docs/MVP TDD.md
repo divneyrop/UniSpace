@@ -1587,6 +1587,11 @@ tenant isolation and access control as core requirements.
 -   Database backups and a tested restore procedure.
 -   Production `DEBUG=False`, secure host configuration, and secure
     cookies.
+-   Production settings must fail startup when the secret, allowed hosts,
+    HTTPS CSRF origins, PostgreSQL database URL, or supported database SSL
+    mode is missing or invalid.
+-   Enable HTTPS redirection, secure session and CSRF cookies, HSTS,
+    content-type sniffing protection, and frame denial in production.
 -   Avoid logging passwords, tokens, or sensitive personal information.
 
 ### 15.2 Data minimisation
@@ -1740,19 +1745,37 @@ variables may include:
 
 ``` dotenv
 DJANGO_SECRET_KEY=
-DJANGO_DEBUG=False
 DJANGO_ALLOWED_HOSTS=
 DATABASE_URL=
+DATABASE_SSL_REQUIRE=
+DATABASE_CONN_MAX_AGE=
 CORS_ALLOWED_ORIGINS=
 CSRF_TRUSTED_ORIGINS=
-JWT_ACCESS_TOKEN_LIFETIME_MINUTES=
-JWT_REFRESH_TOKEN_LIFETIME_DAYS=
-EMAIL_HOST=
-EMAIL_PORT=
-EMAIL_HOST_USER=
-EMAIL_HOST_PASSWORD=
+EMAIL_BACKEND=
 DEFAULT_FROM_EMAIL=
+FRONTEND_BASE_URL=
+INVITATION_EXPIRY_DAYS=
 ```
+
+For production, select `config.settings.production`. It forces
+`DEBUG=False` and requires `DJANGO_SECRET_KEY` to contain at least 50
+characters, a non-empty `DJANGO_ALLOWED_HOSTS` list of hostnames (no
+schemes, paths, or wildcards), and a non-empty `CSRF_TRUSTED_ORIGINS` list
+of HTTPS origins (no paths or wildcards). `DATABASE_URL` must configure
+PostgreSQL and use `sslmode=require`, `verify-ca`, or `verify-full`;
+when no mode is supplied, production uses `require`.
+
+Set `CORS_ALLOWED_ORIGINS` to the exact deployed frontend origins. The
+base settings default this value to localhost origins, so production
+deployment must override it. The forwarded-protocol header must be
+preserved by the proxy because production trusts
+`X-Forwarded-Proto` when enforcing HTTPS.
+
+`DJANGO_DEBUG` is a development/base setting and does not enable debug
+mode in production. `DATABASE_SSL_REQUIRE` and
+`DATABASE_CONN_MAX_AGE` are supported by the base settings; the
+production settings additionally enforce PostgreSQL and an accepted SSL
+mode.
 
 Frontend `.env.example`:
 
@@ -1765,12 +1788,14 @@ production settings at startup.
 
 ### 17.3 Deployment checklist
 
-**Backend --- Render** - Configure build and start commands. - Install
-dependencies from locked/controlled requirement files. - Set environment
-variables. - Run migrations as a controlled release step. - Configure
-allowed hosts, CORS, CSRF and HTTPS settings. - Configure health checks
-and application logs. - Verify static/admin assets if Django admin is
-used.
+**Backend --- Render** - Select `config.settings.production` for the
+web process and migration/release commands. - Configure build and start
+commands. - Install dependencies from locked/controlled requirement
+files. - Set required production environment variables and the exact
+frontend CORS origin. - Run migrations as a controlled release step. -
+Preserve `X-Forwarded-Proto` for secure proxy handling. - Configure
+health checks and application logs. - Verify static/admin assets if
+Django admin is used.
 
 **Database --- Neon** - Create separate development/staging/production
 databases or branches as appropriate. - Use a least-privilege
@@ -1781,9 +1806,10 @@ support for the PostgreSQL extension required by the chosen booking
 exclusion constraint.
 
 **Frontend --- Vercel** - Configure the production API base URL. -
-Configure SPA route fallback if required by the router. - Restrict
-production origins in backend CORS settings. - Ensure no server secrets
-are exposed through `VITE_` variables.
+Configure SPA route fallback if required by the router. - Register the
+HTTPS frontend origin in backend `CORS_ALLOWED_ORIGINS` and
+`CSRF_TRUSTED_ORIGINS`. - Ensure no server secrets are exposed through
+`VITE_` variables.
 
 ### 17.4 Operational readiness
 

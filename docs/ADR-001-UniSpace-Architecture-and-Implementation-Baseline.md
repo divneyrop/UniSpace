@@ -203,6 +203,29 @@ The frontend will provide role-aware:
 Frontend navigation and permissions must mirror backend authorization,
 but backend authorization remains authoritative.
 
+### 12. Production settings
+
+Production uses the dedicated `config.settings.production` module.
+It forces `DEBUG=False` and fails startup unless:
+
+- `DJANGO_SECRET_KEY` has at least 50 characters.
+- `DJANGO_ALLOWED_HOSTS` is a non-empty comma-separated list of hostnames
+  without schemes, paths or wildcards.
+- `CSRF_TRUSTED_ORIGINS` is a non-empty comma-separated list of HTTPS
+  origins without paths or wildcards.
+- `DATABASE_URL` configures PostgreSQL with `sslmode=require`,
+  `verify-ca` or `verify-full` (defaulting to `require` when unspecified).
+
+Production redirects HTTP to HTTPS, trusts `X-Forwarded-Proto` from the
+hosting proxy, marks session and CSRF cookies secure, enables one-year
+HSTS, enables content-type sniffing protection, denies framing, and logs
+to stderr.
+
+`CORS_ALLOWED_ORIGINS` is loaded from base settings and defaults to
+localhost origins. Production deployment must override it with the
+explicit deployed frontend origin; the production settings module does
+not currently validate that this override is present.
+
 ## Consequences
 
 ### Positive
@@ -216,6 +239,8 @@ but backend authorization remains authoritative.
 - PostgreSQL constraints provide the strongest available protection
   against concurrent overlapping bookings.
 - Resource lifecycle and availability remain conceptually separate.
+- Production settings fail fast for critical deployment secrets, host
+  configuration, HTTPS CSRF origins and PostgreSQL SSL configuration.
 
 ### Negative
 
@@ -273,6 +298,9 @@ The following decisions require architect approval before implementation:
    including the required 403 response.
 3. Institution default booking duration and advance-window overrides,
    including campus-level override rules.
+
+Deployment configuration must also supply the production CORS allowlist
+and preserve the forwarded-protocol header at the hosting proxy.
 
 ## References
 

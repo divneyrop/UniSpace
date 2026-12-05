@@ -4,10 +4,10 @@
 > ChatGPT (Principal Architect), VS Code (Builder), and Claude
 > (Reviewer / Technical Mentor).
 
-Last Updated: 2026-12-05 10:05 UTC
+Last Updated: 2026-12-05 08:20 UTC
 Updated By: VS Code (Copilot SDK)
-Current Branch: dev
-Latest Commit: 700af1282af0627d8d10e6f9e39410ce592ebcfe
+Current Branch: main
+Latest Commit: cd2ac23c83ed4c3f2c7cc2ec7835ea543c9c12e0
 Overall Project Status: In Progress
 
 ---
@@ -221,6 +221,12 @@ Database Extensions and Constraints:
 - Institutions, resources and invitations use UUIDs, unique constraints and indexes.
 - No btree_gist extension or PostgreSQL booking exclusion constraint is present.
 - makemigrations --check --dry-run reports no missing migrations.
+- Production settings require a >=50-character Django secret, explicit
+  host and HTTPS CSRF-origin lists, PostgreSQL, and an accepted SSL mode.
+- Production settings enable HTTPS redirect, secure cookies, one-year HSTS,
+  nosniff, DENY framing, and console logging.
+- Production CORS still uses the base setting; configure
+  CORS_ALLOWED_ORIGINS to the exact frontend origin during deployment.
 
 ## Frontend
 
