@@ -10,7 +10,7 @@ from django.db import IntegrityError, transaction
 from django.test import TestCase, override_settings
 from django.utils import timezone
 from django.urls import reverse
-from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.test import APIClient, APIRequestFactory
 
 from .invitations import invitation_token_hash
@@ -107,7 +107,10 @@ class InstitutionPermissionTests(TestCase):
         self.assertEqual(membership, self.first_membership)
 
     def test_nonmember_institution_context_is_not_found(self):
-        outsider = Institution.objects.create(name='Outside University')
+        outsider = Institution.objects.create(
+            name='Outside University',
+            status=Institution.Status.ACTIVE,
+        )
         request = self.factory.get(
             '/api/v1/resources/',
             HTTP_X_INSTITUTION_ID=str(outsider.id),
@@ -117,7 +120,7 @@ class InstitutionPermissionTests(TestCase):
         with self.assertRaises(NotFound):
             get_active_membership(request)
 
-    def test_pending_and_suspended_institutions_cannot_resolve_active_membership(self):
+    def test_inactive_institutions_are_forbidden_independent_of_membership_status(self):
         request = self.factory.get(
             '/api/v1/resources/',
             HTTP_X_INSTITUTION_ID=str(self.first.id),
@@ -129,8 +132,16 @@ class InstitutionPermissionTests(TestCase):
                 self.first.status = status
                 self.first.save(update_fields=['status'])
 
-                with self.assertRaises(NotFound):
-                    get_active_membership(request)
+                for membership_status in (
+                    InstitutionMembership.Status.ACTIVE,
+                    InstitutionMembership.Status.SUSPENDED,
+                ):
+                    with self.subTest(membership_status=membership_status):
+                        self.first_membership.status = membership_status
+                        self.first_membership.save(update_fields=['status'])
+
+                        with self.assertRaises(PermissionDenied):
+                            get_active_membership(request)
 
     def test_queryset_scope_excludes_other_institutions(self):
         request = self.factory.get(
@@ -312,7 +323,7 @@ class InstitutionHierarchyApiTests(TestCase):
                     url,
                     HTTP_X_INSTITUTION_ID=str(self.first_institution.id),
                 )
-                self.assertEqual(response.status_code, 404)
+                self.assertEqual(response.status_code, 403)
 
     def test_institution_admin_create_derives_tenant_and_rejects_managed_fields(self):
         self.client.force_authenticate(self.admin)

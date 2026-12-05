@@ -20,7 +20,32 @@ def resolve_active_membership(user, institution_id=None):
             institution_id = UUID(institution_id)
         except ValueError:
             return None
-        return memberships.filter(institution_id=institution_id).first()
+
+        membership = InstitutionMembership.objects.filter(
+            user=user,
+            institution_id=institution_id,
+        ).select_related('institution').first()
+        if (
+            membership is not None
+            and membership.institution.status != Institution.Status.ACTIVE
+        ):
+            raise PermissionDenied('Institution is not active.')
+        if membership is not None:
+            return (
+                membership
+                if membership.status == InstitutionMembership.Status.ACTIVE
+                else None
+            )
+
+        institution_status = Institution.objects.filter(
+            pk=institution_id,
+        ).values_list('status', flat=True).first()
+        if (
+            institution_status is not None
+            and institution_status != Institution.Status.ACTIVE
+        ):
+            raise PermissionDenied('Institution is not active.')
+        return None
 
     matches = list(memberships[:2])
     return matches[0] if len(matches) == 1 else None
