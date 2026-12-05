@@ -4,6 +4,7 @@ import InvitationAcceptance from './invitations/InvitationAcceptance.jsx'
 import InvitationManagementPanel from './invitations/InvitationManagementPanel.jsx'
 import MaintenanceWorkspace from './maintenance/MaintenanceWorkspace.jsx'
 import ResourceBrowser from './resources/ResourceBrowser.jsx'
+import BookingWorkspace from './bookings/BookingWorkspace.jsx'
 import './App.css'
 
 const navigationByRole = {
@@ -295,7 +296,12 @@ function Workspace() {
         <section className="content workspace-content container-fluid" aria-live="polite">
           {error && <p className="notice error-notice" role="alert">{error}</p>}
 
-          {activeView === 'resources' ? (
+          {activeView === 'bookings' && (role === 'lecturer' || role === 'student') ? (
+            <BookingWorkspace
+              key={'booking:' + activeInstitutionId + ':' + role}
+              institutionId={activeInstitutionId}
+            />
+          ) : activeView === 'resources' ? (
             <ResourceBrowser institutionId={activeInstitutionId} role={role} />
           ) : activeView === 'maintenance' ? (
             <MaintenanceWorkspace
@@ -379,3 +385,4 @@ function App() {
 }
 
 export default App
+
