@@ -65,11 +65,9 @@ Institution lifecycle statuses are:
 - `suspended`
 
 Tenant-scoped endpoints must reject `pending` and `suspended`
-institutions with HTTP `403 Forbidden`.
-
-The current active-membership resolver rejects inactive institutions, but
-some paths return HTTP `404`. This mismatch is an implementation gap,
-not an architectural exception, and must be corrected consistently.
+institutions selected through `X-Institution-ID` with HTTP `403 Forbidden`.
+Unknown institutions and active institutions outside the caller's
+membership remain `404 Not Found` to avoid disclosing tenant existence.
 
 ### 4. Membership and role model
 
@@ -145,9 +143,13 @@ The approved PostgreSQL mechanism is:
 - `tstzrange` for booking intervals.
 - `btree_gist` extension.
 - GiST indexing.
-- PostgreSQL exclusion constraints preventing overlapping conflict
-  reservations for the same resource.
+- PostgreSQL exclusion constraints preventing overlapping approved
+  bookings for the same resource, using half-open intervals `[start_at,
+  end_at)`.
 - `transaction.atomic()` for booking creation and state transitions.
+- Resource-row locking with `select_for_update()` for booking and
+  maintenance workflows; both must lock the same Resource row.
+- No shared occupancy table.
 
 Python overlap checks, serializer validation and frontend availability
 checks are supplementary. They must not replace database enforcement.
@@ -174,9 +176,9 @@ State transitions must be transactional and record the actor and required
 reason. Rejection and cancellation require reasons. Editing a pending
 request keeps it pending and requires revalidation.
 
-Booking duration is limited to four hours and advance reservations are
-limited to sixty days. Institution defaults and campus overrides remain
-pending policy details and must not be invented independently.
+Platform booking limits are four hours maximum duration and sixty days
+maximum advance. Institution and campus policies may tighten these
+limits only; effective limits are the strictest applicable caps.
 
 ### 10. Database and migration discipline
 
@@ -250,6 +252,10 @@ Implemented and supported by repository code:
 - Custom JWT user model and authentication APIs.
 - Institution, membership, campus, building and invitation models.
 - Resource type, resource feature and resource models.
+- Booking and tenant booking-limit persistence models with database
+  constraints.
+- PostgreSQL `btree_gist` extension and approved-booking overlap
+  exclusion constraint.
 - Shared X-Institution-ID tenant resolution.
 - Institution, campus, building and resource APIs.
 - Resource and invitation frontend workflows.
@@ -257,22 +263,16 @@ Implemented and supported by repository code:
 
 Not implemented:
 
-- Booking models and APIs.
-- PostgreSQL booking exclusion constraints.
+- Booking APIs and lifecycle workflows.
 - Maintenance scheduling.
 - Notifications.
 - Analytics and reporting.
 
 ## Open Decisions
 
-The following decisions require architect approval before implementation:
+The following decisions remain open:
 
-1. The exact set of booking statuses that participate in conflict
-   prevention.
-2. Shared HTTP handling for pending and suspended institution contexts,
-   including the required 403 response.
-3. Institution default booking duration and advance-window overrides,
-   including campus-level override rules.
+1. Exact API contracts for booking operations not specified in the TDD.
 
 ## References
 
