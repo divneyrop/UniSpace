@@ -10,6 +10,7 @@ from .booking_policies import (
     PLATFORM_MAX_ADVANCE_BOOKING_DAYS,
     PLATFORM_MAX_BOOKING_DURATION_MINUTES,
 )
+from .timezones import validate_iana_timezone
 
 
 class Institution(models.Model):
@@ -118,6 +119,12 @@ class Campus(models.Model):
     name = models.CharField(max_length=255)
     code = models.CharField(max_length=32, blank=True)
     location = models.CharField(max_length=255, blank=True)
+    timezone = models.CharField(
+        max_length=64,
+        blank=True,
+        null=True,
+        validators=[validate_iana_timezone],
+    )
     max_booking_duration_minutes = models.PositiveSmallIntegerField(
         blank=True,
         null=True,

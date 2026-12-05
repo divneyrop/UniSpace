@@ -1,11 +1,13 @@
 import io
 import re
 from contextlib import redirect_stdout
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone as datetime_timezone
 
 from django.contrib.auth import get_user_model
 from django.core import mail
-from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.exceptions import (
+    ValidationError as DjangoValidationError,
+)
 from django.db import IntegrityError, transaction
 from django.test import TestCase, override_settings
 from django.utils import timezone
@@ -29,6 +31,60 @@ from .permissions import (
     scope_queryset_to_active_campuses,
     scope_queryset_to_active_institution,
 )
+from .timezones import get_campus_timezone, to_campus_local
+
+
+class CampusTimezoneTests(TestCase):
+    def setUp(self):
+        institution = Institution.objects.create(name='Timezone University')
+        self.campus = Campus.objects.create(
+            institution=institution,
+            name='Timezone Campus',
+            timezone='America/New_York',
+        )
+
+    def test_utc_instants_convert_to_campus_local_time_across_spring_dst(self):
+        before_transition = to_campus_local(
+            datetime(2026, 3, 8, 6, 30, tzinfo=datetime_timezone.utc),
+            self.campus,
+        )
+        after_transition = to_campus_local(
+            datetime(2026, 3, 8, 7, 30, tzinfo=datetime_timezone.utc),
+            self.campus,
+        )
+
+        self.assertEqual(
+            (before_transition.hour, before_transition.utcoffset()),
+            (1, timedelta(hours=-5)),
+        )
+        self.assertEqual(
+            (after_transition.hour, after_transition.utcoffset()),
+            (3, timedelta(hours=-4)),
+        )
+
+    def test_fall_dst_repeated_local_hour_preserves_distinct_instants(self):
+        first_occurrence = to_campus_local(
+            datetime(2026, 11, 1, 5, 30, tzinfo=datetime_timezone.utc),
+            self.campus,
+        )
+        second_occurrence = to_campus_local(
+            datetime(2026, 11, 1, 6, 30, tzinfo=datetime_timezone.utc),
+            self.campus,
+        )
+
+        self.assertEqual(first_occurrence.hour, 1)
+        self.assertEqual(second_occurrence.hour, 1)
+        self.assertEqual((first_occurrence.fold, second_occurrence.fold), (0, 1))
+        self.assertNotEqual(first_occurrence.utcoffset(), second_occurrence.utcoffset())
+
+    def test_missing_timezone_and_naive_datetimes_are_rejected(self):
+        self.campus.timezone = None
+        with self.assertRaises(DjangoValidationError):
+            get_campus_timezone(self.campus)
+
+        self.campus.timezone = 'America/New_York'
+        with self.assertRaises(DjangoValidationError):
+            to_campus_local(datetime(2026, 1, 1, 12), self.campus)
 
 
 @override_settings(PASSWORD_HASHERS=['django.contrib.auth.hashers.MD5PasswordHasher'])
@@ -341,7 +397,11 @@ class InstitutionHierarchyApiTests(TestCase):
         )
         created = self.client.post(
             url,
-            {'name': 'New Campus', 'code': 'NEW'},
+            {
+                'name': 'New Campus',
+                'code': 'NEW',
+                'timezone': 'Africa/Nairobi',
+            },
             format='json',
             **headers,
         )
@@ -353,6 +413,73 @@ class InstitutionHierarchyApiTests(TestCase):
             created.data['institution_id'],
             str(self.first_institution.id),
         )
+        self.assertEqual(created.data['timezone'], 'Africa/Nairobi')
+
+    def test_campus_timezone_may_be_unset_but_must_be_valid_when_provided(self):
+        self.client.force_authenticate(self.admin)
+        headers = {'HTTP_X_INSTITUTION_ID': str(self.first_institution.id)}
+        missing_timezone = self.client.post(
+            reverse('campus-list'),
+            {'name': 'Missing Timezone'},
+            format='json',
+            **headers,
+        )
+        invalid_timezone = self.client.post(
+            reverse('campus-list'),
+            {
+                'name': 'Invalid Timezone',
+                'timezone': 'Mars/Olympus',
+            },
+            format='json',
+            **headers,
+        )
+
+        self.assertEqual(missing_timezone.status_code, 201, missing_timezone.data)
+        self.assertIsNone(missing_timezone.data['timezone'])
+        self.assertEqual(invalid_timezone.status_code, 400)
+        self.assertIn('timezone', invalid_timezone.data)
+        self.assertFalse(
+            Campus.objects.filter(
+                name='Invalid Timezone'
+            ).exists()
+        )
+
+    def test_only_institution_admin_can_set_timezone_on_existing_campus(self):
+        self.client.force_authenticate(self.manager)
+        headers = {'HTTP_X_INSTITUTION_ID': str(self.first_institution.id)}
+        manager_update = self.client.patch(
+            reverse('campus-detail', args=[self.assigned_campus.id]),
+            {'timezone': 'America/New_York'},
+            format='json',
+            **headers,
+        )
+
+        self.assertEqual(manager_update.status_code, 403)
+        self.assigned_campus.refresh_from_db()
+        self.assertIsNone(self.assigned_campus.timezone)
+
+        self.client.force_authenticate(self.admin)
+        admin_update = self.client.patch(
+            reverse('campus-detail', args=[self.assigned_campus.id]),
+            {'timezone': 'America/New_York'},
+            format='json',
+            **headers,
+        )
+
+        self.assertEqual(admin_update.status_code, 200, admin_update.data)
+        self.assertEqual(admin_update.data['timezone'], 'America/New_York')
+        self.assigned_campus.refresh_from_db()
+        self.assertEqual(self.assigned_campus.timezone, 'America/New_York')
+        clear_timezone = self.client.patch(
+            reverse('campus-detail', args=[self.assigned_campus.id]),
+            {'timezone': None},
+            format='json',
+            **headers,
+        )
+
+        self.assertEqual(clear_timezone.status_code, 400)
+        self.assigned_campus.refresh_from_db()
+        self.assertEqual(self.assigned_campus.timezone, 'America/New_York')
 
     def test_campus_manager_cannot_create_campus_or_change_server_fields(self):
         self.client.force_authenticate(self.manager)
@@ -385,25 +512,41 @@ class InstitutionHierarchyApiTests(TestCase):
         headers = {'HTTP_X_INSTITUTION_ID': str(self.first_institution.id)}
         first_blank = self.client.post(
             reverse('campus-list'),
-            {'name': 'West Campus', 'code': ''},
+            {
+                'name': 'West Campus',
+                'code': '',
+                'timezone': 'Africa/Nairobi',
+            },
             format='json',
             **headers,
         )
         second_blank = self.client.post(
             reverse('campus-list'),
-            {'name': 'East Campus', 'code': ''},
+            {
+                'name': 'East Campus',
+                'code': '',
+                'timezone': 'Africa/Nairobi',
+            },
             format='json',
             **headers,
         )
         first_code = self.client.post(
             reverse('campus-list'),
-            {'name': 'North Campus', 'code': 'NORTH'},
+            {
+                'name': 'North Campus',
+                'code': 'NORTH',
+                'timezone': 'Africa/Nairobi',
+            },
             format='json',
             **headers,
         )
         duplicate_code = self.client.post(
             reverse('campus-list'),
-            {'name': 'Duplicate Campus', 'code': 'NORTH'},
+            {
+                'name': 'Duplicate Campus',
+                'code': 'NORTH',
+                'timezone': 'Africa/Nairobi',
+            },
             format='json',
             **headers,
         )

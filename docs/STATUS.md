@@ -171,7 +171,8 @@ Django Apps:
 - institutions: institution hierarchy, memberships, campus assignments,
   campus/building management and invitations.
 - resources: resource types, features and tenant-scoped resource management.
-- bookings: Django app shell only; no implemented models, migrations, serializers or APIs.
+- bookings: booking persistence and PostgreSQL overlap constraints; no
+  serializers or APIs yet.
 - notifications: Django app shell only; no implemented models or APIs.
 - analytics: Django app shell only; no implemented models or APIs.
 
@@ -179,7 +180,8 @@ Implemented Models:
 - User: custom UUID-based authentication user with platform-admin flag.
 - Institution: tenant lifecycle and institutional metadata.
 - InstitutionMembership: institution role and active/invited/suspended membership.
-- Campus: institution-owned campus with lifecycle.
+- Campus: institution-owned campus with lifecycle and an optional,
+  deliberately configured IANA timezone.
 - Building: campus-owned building with lifecycle.
 - MembershipCampus: campus assignment for campus managers.
 - InstitutionInvitation / InstitutionInvitationEvent: invitation lifecycle and audit events.
@@ -192,6 +194,8 @@ Implemented API Endpoints:
 - POST /api/v1/auth/logout/: blacklist refresh JWT.
 - GET /api/v1/users/me/: account, memberships and active institutional context.
 - CRUD and activate/deactivate endpoints for /api/v1/campuses/.
+- Campus responses include the nullable `timezone`; only Institution
+  Admins may set or change it on existing campuses.
 - CRUD and activate/deactivate endpoints for /api/v1/buildings/.
 - CRUD and delete endpoints for /api/v1/campus-assignments/.
 - GET /api/v1/memberships/: active institutional membership summaries.
@@ -276,7 +280,7 @@ Role-Based UI:
 Database: PostgreSQL (configured); SQLite is available for local fallback
 
 Latest Applied Migration:
-- institutions 0005_campus_max_advance_booking_days_and_more
+- institutions 0006_campus_timezone
 - bookings 0001_initial
 - resources 0001_initial
 - accounts 0002_user_email_verified_at
@@ -288,6 +292,8 @@ Important Constraints:
 - Booking interval must be positive and no longer than four hours.
 - Approved booking exclusion: same resource and overlapping half-open
   timestamp range.
+- Campus timezone is a validated IANA identifier; existing campuses may
+  remain unset until an Institution Admin deliberately configures them.
 - Institution and campus booking limits can only be stricter than the
   platform maxima (240 minutes and 60 days).
 - InstitutionMembership unique (user, institution).
@@ -303,7 +309,6 @@ Extensions:
 - `btree_gist` installed by `bookings.0001_initial`.
 
 Known Schema Issues:
-- Campus IANA timezone field from the TDD has not yet been added.
 - Analytics and notifications apps have no migrations.
 
 Data Migration Risks:
@@ -311,6 +316,9 @@ Data Migration Risks:
   verified against PostgreSQL.
 - There were no existing bookings; the initial booking migration is
   schema-only.
+- `institutions.0006_campus_timezone` adds a nullable field without a
+  default or data backfill. Applied to PostgreSQL with one existing campus;
+  that row remained present and unconfigured (`timezone IS NULL`).
 
 ---
 
@@ -319,10 +327,12 @@ Data Migration Risks:
 Last Test Run: 2026-12-05
 
 Backend:
-- PostgreSQL: 67 account, institution, resource and booking tests passed.
-- SQLite: 67 tests passed; the five PostgreSQL-only exclusion tests were
-  skipped as expected.
+- PostgreSQL: 72 account, institution, resource and booking tests passed.
+- SQLite: 67 tests passed and the five PostgreSQL-only exclusion tests were
+  skipped (72 tests total).
 - Booking exclusion behavior and migration were verified on PostgreSQL.
+- Campus-local UTC conversion, spring/fall DST transitions, API
+  validation and timezone-change permissions passed.
 
 Frontend:
 - Component tests: Not Run
@@ -339,9 +349,12 @@ PostgreSQL Verification:
   services are not implemented.
 
 Test Commands:
-- `python manage.py test apps.accounts.tests apps.institutions.tests apps.resources.tests apps.bookings.tests` - 67 passed on PostgreSQL.
-- Same command with `DATABASE_URL=sqlite:///C:/Users/DELL/UniSpace/backend/test.sqlite3` - 67 passed, 5 PostgreSQL-only tests skipped.
-- `python manage.py migrate --noinput` - institution policy and booking migrations applied successfully on PostgreSQL.
+- `python manage.py test apps.accounts.tests apps.institutions.tests apps.resources.tests apps.bookings.tests` - 72 passed on PostgreSQL.
+- Same command with `DATABASE_URL=sqlite:///:memory:` - 67 passed,
+  5 PostgreSQL-only tests skipped (72 tests total).
+- `python manage.py migrate institutions --noinput` - campus timezone
+  migration applied on PostgreSQL; existing campus count stayed at 1 and
+  its timezone remained null.
 - `python manage.py makemigrations --check --dry-run` - no changes detected.
 - `python manage.py check` - no issues.
 - `npm run build` - passed; 83 modules transformed.
@@ -382,6 +395,8 @@ Additional Decisions:
   shared occupancy table is not approved.
 - Approved booking amendments preserve the original approved booking slot
   until amendment approval.
+- Each campus uses an explicitly configured IANA timezone; no universal
+  timezone default is permitted. Only Institution Admins may change it.
 
 Proposed but Not Approved:
 - Exact API contract details not already present in the TDD.
@@ -393,7 +408,7 @@ Proposed but Not Approved:
 | ID | Issue | Severity | Impact | Status |
 |---|---|---|---|---|
 | BUG-001 | Booking API/workflow services and resource-row locking are not implemented | Critical | Booking actions and future maintenance coordination unavailable | Open |
-| BUG-002 | Campus IANA timezone is not stored | High | Booking local-time interpretation/display cannot be completed yet | Open |
+| BUG-002 | Booking workflows must require campus timezone configuration before interpreting local times | High | Unconfigured campuses cannot safely accept local booking times | Open |
 | BUG-003 | Maintenance, notifications and analytics are unimplemented | Medium | Follow-on MVP features unavailable | Open |
 | BUG-004 | Frontend booking navigation leads to placeholders | Medium | User workflow incomplete | Open |
 | BUG-005 | Multi-label Django test discovery can collide on app test modules | Low | Prefer explicit app test labels | Open |
@@ -469,31 +484,34 @@ VS Code (Copilot SDK)
 # 11. LAST COMPLETED TASK
 
 Ticket:
-UNISPACE-BE-001 - Booking persistence and database integrity
+UNISPACE-BE-002 - Campus timezone foundation
 
 Implementation Summary:
-Added Booking persistence, tenant booking-limit fields, interval/tenant
-validation, PostgreSQL extension and an approved-only overlap exclusion
-constraint. No API or booking lifecycle workflow was added.
+Added validated Campus IANA timezone storage, API exposure and
+Institution-Admin-only updates. Campus creation may leave the timezone
+unset, but no default is inferred and local-time operations require
+deliberate configuration. The nullable migration preserves existing
+records without a guessed default. Added UTC-to-campus conversion utility
+and DST/API regression tests. No booking API or lifecycle workflow was
+added.
 
 Files Modified:
-- `backend/apps/bookings/models.py`
-- `backend/apps/bookings/migrations/0001_initial.py`
 - `backend/apps/institutions/models.py`
-- `backend/apps/institutions/booking_policies.py`
-- `backend/apps/institutions/migrations/0005_campus_max_advance_booking_days_and_more.py`
-- `backend/apps/bookings/tests.py`
+- `backend/apps/institutions/timezones.py`
+- `backend/apps/institutions/migrations/0006_campus_timezone.py`
+- `backend/apps/institutions/serializers.py`
 - `backend/apps/institutions/tests.py`
+- `backend/requirements.txt`
 - `docs/MVP TDD.md`
 - `docs/ADR-001-UniSpace-Architecture-and-Implementation-Baseline.md`
 - `docs/STATUS.md`
 
 Tests Executed:
-- PostgreSQL account/institution/resource/booking suites: 67 passed.
+- PostgreSQL account/institution/resource/booking suites: 72 passed.
 - SQLite account/institution/resource/booking suites: 67 passed,
-  5 PostgreSQL-only tests skipped.
-- Both institution and booking migrations applied successfully on
-  PostgreSQL.
+  5 PostgreSQL-only tests skipped (72 total).
+- Campus timezone migration applied successfully on PostgreSQL and
+  existing campus data remained intact and unset.
 - Django system check passed; no missing migrations.
 
 Review Status:
@@ -502,7 +520,8 @@ Ready for review
 Outstanding Issues:
 - Booking APIs, transactional lifecycle services, maintenance scheduling,
   and resource-row locking remain out of scope and unimplemented.
-- Campus timezone persistence is not yet implemented.
+- Existing campuses require deliberate timezone assignment by an
+  Institution Admin before local-time booking workflows can be enabled.
 
 ---
 
@@ -517,8 +536,8 @@ bypassing validation, membership scope, database exclusion or resource-row
 locking requirements.
 
 Prerequisites:
-- Add the campus IANA timezone field and migration before local-time API
-  handling.
+- Require a configured campus timezone before interpreting booking
+  request times.
 - Define stable API request, response and error contracts.
 - Use `transaction.atomic()` and lock the same Resource row with
   `select_for_update()` in booking and maintenance workflows.

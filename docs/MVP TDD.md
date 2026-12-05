@@ -695,7 +695,8 @@ Suggested fields:
 -   `code` --- optional institution-unique code.
 -   `location`
 -   `timezone` --- IANA timezone used to interpret and display campus
-    schedules; default `Africa/Nairobi` for the initial rollout.
+    schedules. There is no universal default; each institution must
+    deliberately configure the campus timezone.
 -   `max_booking_duration_minutes` --- optional stricter limit, further
     capped by the institution and platform maximums.
 -   `max_advance_booking_days` --- optional stricter limit, further
@@ -1012,8 +1013,16 @@ the browser's timezone. The UI must use the campus timezone when
 collecting local times. Require timezone-aware ISO-8601 input with an
 explicit UTC offset; reject naive timestamps and offsets inconsistent
 with the campus timezone at that instant, then normalize accepted values
-to UTC. Each campus has a timezone; `Africa/Nairobi` is the default for
-the initial rollout.
+to UTC. A campus timezone must be deliberately configured before booking
+workflows can interpret or display campus-local times; do not assume one
+timezone for all institutions.
+
+The campus API returns the configured timezone. Creating a campus
+may omit the timezone, but an unset timezone is never inferred and local
+time workflows must remain unavailable until an Institution Admin
+deliberately configures it. Existing campus records remain unconfigured
+after migration. Only Institution Admins may change a campus timezone;
+an established timezone cannot be cleared through the API.
 
 ### 9.3 Conflict definition
 
@@ -1966,7 +1975,7 @@ phase. Do not silently convert assumptions into product policy.
 
   D-14              What are utilisation definitions? Agree denominator and peak-period definitions before analytics. Phase 5
 
-  D-15              What timezone applies? Campus IANA timezone; store UTC; `Africa/Nairobi` initial default. Phase 3
+  D-15              What timezone applies? Require a deliberately configured campus IANA timezone; store UTC; no universal default. Phase 3
   D-16              Which email provider will   Select provider before    Phase 4
                     be used?                    production notification   
                                                 rollout                   
@@ -2053,7 +2062,9 @@ The following starting decisions are confirmed for the first implementation:
 -   **Time and validity:** Require a future start and positive duration.
   Store timestamps in UTC; use the campus IANA timezone for input and
   display, not the browser timezone. Reject naive date-times. Use
-  `Africa/Nairobi` as the initial campus timezone default.
+  each campus's deliberately configured IANA timezone. Do not apply a
+  universal timezone default; block local-time workflows until the
+  campus timezone is configured.
 -   **Scope:** A booking reserves one individually identifiable physical
   resource. Quantity/pool reservations are deferred. Campus opening
   hours, holiday calendars, and special operating-day rules are also
@@ -2072,10 +2083,11 @@ The following starting decisions are confirmed for the first implementation:
   the same institution on every create, edit, approval, and amendment.
   Ordinary foreign keys alone do not guarantee this cross-relation
   invariant.
--   Add the Campus timezone field and migrate existing campuses using
-  the documented default. Verify `btree_gist` availability and
-  migration permissions on the target PostgreSQL service before
-  relying on the exclusion constraint.
+-   The Campus timezone field is nullable for safe migration of existing
+  records. Institution Admins must deliberately configure existing
+  campus timezones before local-time workflows are enabled. Verify
+  `btree_gist` availability and migration permissions on the target
+  PostgreSQL service before relying on the exclusion constraint.
 -   D-14 remains open: agree on the utilization denominator and peak
   period definitions before implementing analytics; campus opening
   hours are currently deferred.
