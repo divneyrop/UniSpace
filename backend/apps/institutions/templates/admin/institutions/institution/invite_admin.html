@@ -1,0 +1,14 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block content %}
+  <p>Send an invitation to become an Institution Admin at {{ institution.name }}.</p>
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <div class="submit-row">
+      <input type="submit" value="Send invitation" class="default">
+      <a href="{% url 'admin:institutions_institution_change' institution.pk %}">Cancel</a>
+    </div>
+  </form>
+{% endblock %}

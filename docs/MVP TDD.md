@@ -328,6 +328,10 @@ casually.
 
 -   A normal institution user must operate within an institution to
     which they belong.
+-   Tenant-scoped API access is allowed only when both the user's
+    `InstitutionMembership` and the `Institution` are active. Pending and
+    suspended institutions deny all tenant-scoped access, even if a user's
+    membership is active.
 -   A campus manager must be limited to their assigned campus or
     campuses.
 -   A user must not gain access to another institution by changing an ID
@@ -340,6 +344,10 @@ casually.
     `institution_id`.
 -   Updates must not allow users to move records across institutions or
     campuses unless a specifically authorised workflow exists.
+-   Platform-admin or Django superuser status does not bypass tenant
+    membership, institution-status, or campus-assignment checks in
+    ordinary tenant APIs. Platform administrators need an explicit active
+    membership in an active institution to use a normal tenant role there.
 -   Cross-tenant access tests are mandatory for every tenant-owned
     module.
 
@@ -355,20 +363,68 @@ The SRS states that the UniSpace Super Admin manages institution
 creation. The wider project decision is that the Super Admin approves
 and creates institutions.
 
-Recommended MVP onboarding sequence:
+MVP onboarding and provisioning rules:
 
-1.  A platform Super Admin creates an institution.
-2.  The Super Admin creates or invites its first Institution Admin.
-3.  The Institution Admin configures campuses and buildings.
-4.  Campus Managers and other users are added or invited under the
-    institution.
-5.  Users sign in and operate within their authorised institution
-    membership.
+1. A platform Super Admin creates the institution in Django Admin. This is
+   the MVP bootstrap workflow; ordinary tenant-facing React APIs must not
+   expose institution creation.
+2. The Super Admin sends the first Institution Admin invitation from the
+   institution's Django Admin page. Acceptance creates the active
+   `InstitutionMembership` with role `institution_admin`; a pre-existing
+   invited membership of that role is activated instead.
+3. The Institution Admin signs in under the institution context and
+   configures campuses and buildings.
+4. The Institution Admin creates or invites Campus Managers and assigns
+   each manager to one or more campuses using `MembershipCampus`.
+5. Institution Admins may invite/manage users across their institution.
+   Campus Managers may invite only Students and Lecturers, and only for
+   their assigned campus or campuses. They cannot grant Institution Admin
+   or Campus Manager roles.
+6. Invited users accept before their membership becomes active, then
+   operate only within authorised institution and campus scopes.
 
-**Open decisions:** Whether users self-register, are invited, or are
-provisioned from an institutional identity system; whether one person
-may belong to multiple institutions; and how institution verification is
-performed.
+Invitation lifecycle and acceptance rules:
+
+- An invitation is a separate record from both a `User` and an
+  `InstitutionMembership`. A membership is activated or created only when the
+  invitee explicitly accepts.
+- Invitation links use a cryptographically random, single-use token. Store only
+  its SHA-256 hash, expire it after seven days by default, and make the expiry
+  configurable. Resending rotates the token and expiry; revocation invalidates
+  it immediately.
+- Record creation, resend, acceptance, revocation, and expiry as invitation
+  events. A pending invitation is unique per institution and email address.
+- An existing account must sign in as the invited email and explicitly accept;
+  acceptance must not change its password or account details. A new invitee
+  supplies their name and password, and their account is created only during
+  acceptance. The delivered invitation token is the proof of control of the
+  invited email address.
+- Create or activate the membership, apply Campus Manager campus assignments,
+  and mark the invitation accepted in one database transaction. Never accept
+  for a different signed-in account. Institution Admins may invite users
+  institution-wide; Campus Managers may invite only Students and Lecturers
+  and must associate the invitation with campuses assigned to them. Those
+  campus associations constrain the inviter's authority and do not narrow
+  Student or Lecturer membership access.
+- Tenant invitation management is institution-scoped. A Campus Manager may
+  list, resend, or revoke only invitations whose associated campuses are all
+  within their assignments. Invitation preview and acceptance are token-based
+  public endpoints; invalid, expired, revoked, and consumed tokens must not
+  reveal invitation details.
+- Development may use Django's console email backend. Before deployment,
+  configure a real email backend and the frontend base URL; email delivery is
+  scheduled after the database transaction commits.
+- Tenant invitation APIs are `GET/POST /api/v1/invitations/`,
+  `POST /api/v1/invitations/{id}/resend/`,
+  `POST /api/v1/invitations/{id}/revoke/`,
+  `POST /api/v1/invitations/preview/`, and
+  `POST /api/v1/invitations/accept/`. Token preview uses a POST body rather
+  than a query parameter so the raw token is not placed in URL logs.
+
+Self-registration is disabled for the MVP. A future platform provisioning
+API, if needed, must use separate explicit platform-admin authorisation;
+it must not create a Super Admin bypass in tenant APIs. Institutional SSO
+is deferred.
 
 ------------------------------------------------------------------------
 
@@ -425,11 +481,12 @@ roles. It should not be granted through ordinary institution membership.
                           own bookings            
   -----------------------------------------------------------------------
 
-The supplied MVP screenshot describes lecturers and students. The SRS
-groups Staff/Lecturer together. Confirm whether other staff categories
-require distinct permissions before expanding the role list.
+The supplied MVP screenshot describes lecturers and students. For the MVP,
+Staff/Lecturer uses the existing Lecturer membership role. Do not introduce
+a separate Staff role unless a later product decision defines distinct
+permissions for it.
 
-### 6.3 Permission matrix --- initial proposal
+### 6.3 Permission matrix --- initial proposal with confirmed Phase 3 rules
 
   -----------------------------------------------------------------------------------------------------------
   Action                      Super Admin  Institution Admin     Campus Manager   Staff/Lecturer      Student
@@ -448,19 +505,25 @@ require distinct permissions before expanding the role list.
   View resource                   Support                Yes    Assigned campus              Yes          Yes
   availability                                                                                   
 
-  Request booking        Optional support                Yes                Yes              Yes          Yes
+  Request booking        No tenant bypass                 Yes                Yes              Yes          Yes
 
-  Approve booking                 Support   Policy-dependent    Assigned campus               No           No
+  Approve booking        No tenant bypass   Institution-wide    Assigned campus               No           No
 
-  Cancel own booking     Policy-dependent   Policy-dependent   Policy-dependent              Yes          Yes
+  Cancel own booking     No tenant bypass    Yes (reason)       Yes (reason)       Yes (reason)    Yes (reason)
 
   View institution         Platform-level                Yes       Campus-level    No by default           No
   analytics                                                                                      
   -----------------------------------------------------------------------------------------------------------
 
 This matrix is a starting point, not a final business policy. "Platform
-support" should be implemented as explicit permission, not an
-unconditional bypass in ordinary views.
+support" means a separate platform operation, not an unconditional bypass
+in tenant-scoped views. For MVP bootstrap, institution creation and first
+Institution Admin provisioning take place in Django Admin. Institution
+Admins may invite users across their institution. Campus Managers may
+invite only Students and Lecturers within assigned campus scope.
+All requester cancellations are limited to before the booking start and
+require a reason. Institution Admins may also cancel within their
+institution; Campus Managers may also cancel within assigned campuses.
 
 ### 6.4 Authentication
 
@@ -500,10 +563,17 @@ posture.
     scattering role-string checks across views.
 -   Derive the active institution context from an authorised membership.
     If a user belongs to several institutions, require an explicit
-    institution context and validate it against their memberships.
+    institution context and validate it against an active membership and
+    an institution whose status is `active`.
 -   Never rely on a role value sent by React.
 -   Never allow users to assign themselves Super Admin, Institution
     Admin, or Campus Manager privileges through public registration.
+-   Do not treat `is_superuser` or `is_platform_admin` as a tenant API
+    bypass. A platform administrator needs an explicit active membership
+    in an active institution to use tenant-scoped features.
+-   Enforce invitation authority on the server: Institution Admins may
+    invite/manage users institution-wide; Campus Managers may invite only
+    Students and Lecturers within their assigned campus scope.
 
 ------------------------------------------------------------------------
 
@@ -525,9 +595,10 @@ erDiagram
     RESOURCE_TYPE ||--o{ RESOURCE : classifies
     RESOURCE ||--o{ RESOURCE_FEATURE_LINK : has
     RESOURCE_FEATURE ||--o{ RESOURCE_FEATURE_LINK : describes
-    USER ||--o{ BOOKING : requests
+    INSTITUTION_MEMBERSHIP ||--o{ BOOKING : requests
     RESOURCE ||--o{ BOOKING : reserved_for
     USER ||--o{ BOOKING : reviews
+    BOOKING ||--o{ BOOKING_AMENDMENT : amended_by
     RESOURCE ||--o{ MAINTENANCE_RECORD : has
     USER ||--o{ NOTIFICATION : receives
     INSTITUTION ||--o{ INSTITUTION_SETTING : configures
@@ -548,6 +619,8 @@ Suggested fields:
 -   `email`
 -   `phone`
 -   `status` --- e.g. pending, active, suspended.
+-   `max_booking_duration_minutes` --- default `240`.
+-   `max_advance_booking_days` --- default `60`.
 -   `created_at`
 -   `updated_at`
 
@@ -619,6 +692,12 @@ Suggested fields:
 -   `name`
 -   `code` --- optional institution-unique code.
 -   `location`
+-   `timezone` --- IANA timezone used to interpret and display campus
+    schedules; default `Africa/Nairobi` for the initial rollout.
+-   `max_booking_duration_minutes` --- nullable override; otherwise use
+    the institution default.
+-   `max_advance_booking_days` --- nullable override; otherwise use the
+    institution default.
 -   `status`
 -   `created_at`
 -   `updated_at`
@@ -704,20 +783,40 @@ Suggested fields:
 
 -   `id`
 -   `resource_id`
--   `user_id` --- requester.
+-   `requester_membership_id` --- binds the requester to the tenant context
+    in which the booking was made; resolve the user through this membership.
 -   `start_at` --- timezone-aware timestamp.
 -   `end_at` --- timezone-aware timestamp.
 -   `purpose`
 -   `status` --- pending, approved, rejected, cancelled, completed.
 -   `reviewed_by_id` --- nullable reviewer.
 -   `reviewed_at` --- nullable timestamp.
--   `review_note` --- nullable.
+-   `review_note` --- nullable generally; required when a booking is
+    rejected.
 -   `created_at`
 -   `updated_at`
 
 Use a timestamp interval rather than separate date/start/end fields.
-Store timestamps consistently and use institution/campus timezone
-settings for display and input interpretation.
+Store timestamps in UTC and use the resource campus's IANA timezone for
+input interpretation and display.
+
+#### Approved-booking amendments
+
+An approved booking is not edited in place by the pending-request edit
+operation. Changes to an approved booking use a separate amendment and
+approval workflow. Persist each proposal as a `BookingAmendment` record
+containing the proposed changes, requester, status, reviewer, review
+time, decision note, and timestamps. Keep the original approved interval
+in force until the amendment is approved. Approval must revalidate the
+proposed values and atomically replace the booking values; the exclusion
+constraint remains the final conflict guard. The amendment requester
+cannot approve their own amendment.
+
+Record pending edits, approvals, rejections, cancellations, and
+amendment decisions in the existing `AuditEvent` design. Include actor,
+event type, timestamp, required reason, and a concise before/after
+description of changed fields. Keep these records append-only for
+application users and scope access through the booking's tenant.
 
 #### MaintenanceRecord
 
@@ -879,11 +978,13 @@ a high-risk area.
 └───────────┘        └───────────┘
 ```
 
-This is an initial lifecycle proposal. The exact allowed transitions,
-who may cancel, and whether pending requests block other requests are
-open business decisions.
+For MVP v1, pending requests may be approved, rejected, or cancelled.
+Approved bookings may be cancelled before their start time. Do not
+automatically transition an elapsed booking to `completed`; it may remain
+`approved` as a historical record. A manual completion action is not
+required for v1.
 
-### 9.2 Recommended time semantics
+### 9.2 Confirmed time and tenant semantics
 
 Use half-open intervals: `[start_at, end_at)`.
 
@@ -893,15 +994,24 @@ booking beginning at 11:00.
 A valid booking must satisfy:
 
 -   `start_at < end_at`.
--   The interval is in the future when created, unless an authorised
-    backdated workflow is explicitly added.
+-   `start_at` is in the future when created; backdated bookings are not
+    supported in v1.
 -   The resource is active.
--   The resource belongs to the user's authorised institution/campus
-    scope.
+-   The requester has an active membership in the resource's institution
+    and is authorised for its campus.
 -   The requested interval does not overlap a blocking maintenance
     interval.
--   The requested interval does not conflict with another booking
-    according to the agreed booking policy.
+-   The requested interval does not overlap another approved booking for
+    the same resource.
+
+Store timestamps in UTC. Interpret submitted local times and display
+booking times using the resource campus's configured IANA timezone, not
+the browser's timezone. The UI must use the campus timezone when
+collecting local times. Require timezone-aware ISO-8601 input with an
+explicit UTC offset; reject naive timestamps and offsets inconsistent
+with the campus timezone at that instant, then normalize accepted values
+to UTC. Each campus has a timezone; `Africa/Nairobi` is the default for
+the initial rollout.
 
 ### 9.3 Conflict definition
 
@@ -913,15 +1023,11 @@ AND
 existing.end_at > requested.start_at
 ```
 
-The conflict query must consider only statuses that block availability.
-
-**Open decision:** Do pending requests block other requests, or can
-several pending requests exist for the same resource and time?
-Recommended default for an approval-based workflow: pending requests do
-not reserve the resource; approval must re-check availability and may
-fail if another request has already been approved. If the institution
-expects first-come-first-served holds, define an explicit hold/expiry
-policy.
+Only `approved` bookings block availability. Any number of pending
+requests may overlap; pending, rejected, and cancelled bookings do not
+reserve the resource. Availability results are informational. Re-check
+availability while approving, because another request may have been
+approved since the requester searched.
 
 ### 9.4 Concurrency-safe enforcement
 
@@ -929,11 +1035,9 @@ A normal "check availability, then save" sequence is not safe under
 concurrent requests. Two transactions can both observe availability and
 both attempt to approve overlapping bookings.
 
-**Recommended PostgreSQL solution:** Use a PostgreSQL exclusion
-constraint over the resource and time range for all blocking booking
-states. PostgreSQL range types and GiST indexes support this pattern. A
-partial exclusion constraint can exclude cancelled/rejected records and
-include pending records only if the product policy says they block.
+Use a PostgreSQL exclusion constraint over the resource and time range
+for approved bookings. PostgreSQL range types and GiST indexes support
+this pattern.
 
 Conceptual SQL pattern (adapt to the final Django model and migration):
 
@@ -950,10 +1054,17 @@ EXCLUDE USING gist (
 WHERE (status IN ('approved'));
 ```
 
-This example assumes **approved bookings alone block availability**. If
-pending requests also block, include `pending` in the predicate. The
-final migration must be tested against the exact PostgreSQL/Neon version
-and deployment permissions.
+This matches the confirmed policy: approved bookings alone block
+availability. The migration requires `btree_gist`; verify the target
+PostgreSQL provider supports the extension and the migration role can
+enable it. Run the exclusion-constraint and concurrency tests against
+PostgreSQL, not SQLite.
+
+The booking exclusion constraint does not cover maintenance records in a
+separate table. Serialize booking approvals and maintenance scheduling on
+the same resource row inside their database transactions (or use one
+shared occupancy table), and add a PostgreSQL concurrency test for that
+cross-model race.
 
 Alternative design: use a dedicated reservation/occupancy table whose
 rows represent blocking intervals, with an exclusion constraint
@@ -963,14 +1074,19 @@ it; do not implement two conflicting sources of truth.
 ### 9.5 Transactional booking approval
 
 Approval must be a domain operation, not a generic status update.
+Assigned Campus Managers may approve bookings for their assigned
+campuses. Institution Admins may approve bookings anywhere in their
+institution. A requester may never approve their own booking.
 
 Recommended sequence:
 
 1.  Begin a database transaction.
 2.  Load the booking and verify it is pending.
-3.  Verify the reviewer has permission for the resource's campus.
+3.  Resolve the reviewer's active institution membership and verify the
+    role and campus scope. Do not grant a platform-admin bypass.
 4.  Re-check resource lifecycle state.
-5.  Re-check maintenance overlaps.
+5.  Re-check maintenance overlaps and reject approval if a maintenance
+    interval blocks the requested resource/time.
 6.  Re-check other blocking bookings.
 7.  Update status to approved and record reviewer/time.
 8.  Let the database exclusion constraint provide the final concurrency
@@ -979,33 +1095,55 @@ Recommended sequence:
 10. Create notification records after successful state change; send
     email after commit.
 
-If the database constraint rejects the approval, return a conflict
-response and leave the booking pending or move it to a separately
-defined conflict state. Do not report approval success.
+If the database constraint rejects the approval, return HTTP `409` with
+the stable code `booking_conflict` and leave the booking pending. Do not
+report approval success.
 
 ### 9.6 Booking creation and modification
 
 -   Validate `start_at` and `end_at`.
--   Validate requester scope and resource scope.
+-   Validate the requester's active membership and resource tenant/campus
+    scope on every operation. Use the membership as the booking's
+    requester relation so a user with multiple institutions cannot make
+    the tenant context ambiguous.
 -   Validate resource and maintenance availability.
--   Apply the agreed pending-request policy.
+-   Pending requests do not reserve availability; approved bookings do.
 -   Use transactions for multi-step writes.
--   Re-check conflicts when modifying an approved booking.
+-   A requester may edit or cancel their own pending request. Revalidate
+    every edit, keep it pending, and append an audit event. Editing never
+    approves it.
+-   Approved bookings cannot use the pending edit path. An approved
+    booking change must go through a separate amendment-and-approval
+    workflow; the original booking remains approved and holds its slot
+    until the amendment is approved.
+-   A requester may cancel their own pending or approved booking before
+    its scheduled start. An Institution Admin or Campus Manager may
+    cancel within their institution/campus scope before start. Every
+    cancellation requires a reason and an audit event. Normal
+    cancellation at or after the scheduled start is rejected. Cancelled
+    bookings stop blocking availability immediately.
+-   Do not automatically mark elapsed bookings `completed` in v1.
 -   Do not allow a client to directly set `approved`, `rejected`,
     `completed`, or reviewer fields through ordinary booking
     creation/update endpoints.
 -   Use explicit action endpoints for approve/reject/cancel.
--   Record who made state transitions.
+-   Record who made state transitions and why where a reason is required.
+-   Require a rejection reason and a cancellation reason; record both in
+    the audit trail.
+-   Enforce a maximum duration of 4 hours and a maximum advance-booking
+    window of 60 days. Institution defaults apply, with campus-level
+    overrides.
+
+Campus opening-hour schedules, holiday calendars, recurring bookings,
+and special operating-day rules are deferred from booking v1.
 
 ### 9.7 Maintenance conflict behaviour
 
-Maintenance blocks must conflict with bookings that reserve the
-resource.
-
-**Open decision:** What happens when maintenance is scheduled after an
-approved booking already exists? Recommended default: reject the
-maintenance schedule unless the manager explicitly resolves the affected
-bookings. Do not silently invalidate or cancel confirmed bookings.
+Maintenance blocks availability and conflicts with bookings that reserve
+the resource. If a proposed maintenance interval overlaps an approved
+booking, reject the maintenance schedule until the affected booking is
+explicitly resolved. Never silently invalidate or cancel an approved
+booking.
 
 ------------------------------------------------------------------------
 
@@ -1175,9 +1313,15 @@ serializers and tests.
   Availability                        `GET /resources/{id}/availability/?start_at=...&end_at=...`
 
   Bookings                            `GET /bookings/`, `POST /bookings/`, `GET /bookings/{id}/`,
-                                      `PATCH /bookings/{id}/`, `POST /bookings/{id}/cancel/`
+                                      `PATCH /bookings/{id}/` (pending only),
+                                      `POST /bookings/{id}/cancel/`
 
   Booking review                      `POST /bookings/{id}/approve/`, `POST /bookings/{id}/reject/`
+                                      (rejection requires a reason)
+
+  Approved-booking amendments         `POST /bookings/{id}/amendments/`,
+                                      `POST /amendments/{id}/approve/`,
+                                      `POST /amendments/{id}/reject/`
 
   Maintenance                         `GET /maintenance/`, `POST /maintenance/`,
                                       `PATCH /maintenance/{id}/`
@@ -1237,6 +1381,11 @@ scope can avoid confirming its existence. Apply this consistently.
 The client must not supply authoritative fields such as requester,
 institution ownership, approval status, reviewer, or audit actor. The
 backend derives these from authenticated context.
+
+The cancellation action requires a non-empty reason. Booking and
+amendment rejection actions require a non-empty reason. Booking
+timestamps must include an explicit offset that is valid for the
+resource campus's timezone at that instant.
 
 ### 12.5 Example conflict response
 
@@ -1476,7 +1625,12 @@ Testing is a release requirement, not a final polishing step.
 Invalid credentials are rejected. - Inactive users cannot authenticate
 or access protected operations. - Each role receives only permitted
 actions. - A user cannot access another institution's records. - A
-Campus Manager cannot manage an unassigned campus. - A user cannot
+Campus Manager cannot manage an unassigned campus. - Users cannot access
+tenant APIs for pending or suspended institutions, even with active
+memberships. - A platform superuser without an explicit active
+institution membership cannot access tenant data. - Institution Admins
+can invite users within their institution. - Campus Managers can invite
+only Students and Lecturers within assigned campuses. - A user cannot
 elevate their own role.
 
 **Institution hierarchy** - Campus must belong to the selected
@@ -1488,20 +1642,36 @@ rejected.
 resources cannot receive new bookings. - Search and filters return only
 authorised records. - Capacity and feature filters behave correctly.
 
-**Bookings** - Valid booking can be created. - End time must be after
-start time. - Adjacent half-open intervals do not conflict. -
-Overlapping approved bookings are rejected. - Cancelled/rejected
-bookings do not block availability if that is the agreed policy. -
-Approval checks reviewer scope. - Approval re-checks current
-availability. - Client cannot set protected status/reviewer/owner
-fields. - Modification re-checks conflicts. - Concurrent approval
-attempts cannot create overlapping approved bookings.
+**Bookings** - Valid booking can be created only for a future interval
+with positive duration, a valid active requester membership, and a
+resource in the same institution. Test mismatched memberships/resource
+tenants. Naive timestamps and campus-inconsistent offsets are rejected;
+valid timezone-aware inputs are normalized to UTC and campus timezone
+drives display. Adjacent half-open intervals do not conflict. Pending
+requests do not block each other; only approved bookings block
+availability. Approval checks institution/campus reviewer scope,
+disallows self-approval, and re-checks current availability. A conflict
+returns HTTP `409` with code `booking_conflict` and leaves the request
+pending. Requesters can edit only their own pending bookings; edits are
+fully revalidated, stay pending, cannot set protected fields, and are
+audited. Approved changes use separate `BookingAmendment` records and
+approval; the original interval remains blocking until approval, and an
+amendment requester cannot approve their own amendment. Requesters and
+authorized Institution Admins/Campus Managers can cancel before start
+only, with a required reason and audit record; cancellation at/after
+start is rejected. Rejections also require a reason and audit record.
+Cancelled bookings stop blocking immediately. Past approved bookings
+are not automatically completed. Institution booking-limit defaults
+are four hours maximum duration and 60 days maximum advance, with
+campus-level overrides. Test both limits at their boundaries and verify
+campus overrides. Concurrent approval attempts cannot create overlapping
+approved bookings.
 
-**Maintenance** - Invalid maintenance intervals are rejected. -
-Maintenance blocks conflicting bookings. - Maintenance creation handles
-existing approved bookings according to the agreed policy. -
-Completed/cancelled maintenance stops blocking availability where
-appropriate.
+**Maintenance** - Invalid maintenance intervals are rejected. Maintenance
+blocks conflicting bookings. Scheduling maintenance that overlaps an
+approved booking is rejected until the booking is explicitly resolved;
+no booking is silently invalidated or cancelled. Completed/cancelled
+maintenance stops blocking availability where appropriate.
 
 **Notifications and analytics** - Correct users receive in-app
 notifications. - Email failure does not roll back a committed booking. -
@@ -1516,6 +1686,8 @@ verifying PostgreSQL-specific range/exclusion constraints.
 
 Create tests that submit overlapping approval attempts concurrently and
 assert that no more than one blocking booking succeeds.
+Also race booking approval against maintenance scheduling and assert
+that a resource can never end up with both intervals active.
 
 ### 16.3 Frontend tests
 
@@ -1657,10 +1829,19 @@ PostgreSQL; automated checks run.
 -   Implement JWT authentication.
 -   Implement membership and tenant-scoped permission utilities.
 -   Add cross-tenant access tests.
--   Implement institution creation and first-admin provisioning.
+-   Bootstrap institution creation and first-admin provisioning through
+    Django Admin; do not expose institution creation to ordinary tenant
+    users.
+-   Enforce active institution status for every tenant-scoped API and
+    deny access for pending or suspended institutions.
+-   Enforce the defined institution-wide and campus-scoped invitation
+    roles when implementing user provisioning.
 
-**Exit criteria:** A user can authenticate and can access only the
+**Exit criteria:** A user can authenticate and access only active
 institution(s) and role-scoped resources they are authorised to access.
+Pending and suspended institutions deny tenant API access. Platform
+superuser status alone grants no tenant access. The initial institution
+and first Institution Admin can be provisioned through Django Admin.
 
 ### Phase 2 --- Institution hierarchy and resources
 
@@ -1677,19 +1858,23 @@ campus hierarchy and manage discoverable resources.
 
 -   Implement booking model and lifecycle.
 -   Implement availability queries.
--   Implement maintenance overlap checks.
+-   Implement the minimal maintenance interval model and conflict checks.
 -   Implement transactional approval and rejection operations.
 -   Add PostgreSQL exclusion constraint or the selected equivalent.
 -   Add concurrent booking tests.
 -   Implement booking history and cancellation rules.
+-   Implement pending-request edits and the approved-booking amendment
+    workflow.
 
-**Exit criteria:** The system reliably prevents conflicting blocking
-reservations under concurrent requests.
+**Exit criteria:** The system reliably prevents conflicting booking and
+maintenance intervals under concurrent requests.
 
 ### Phase 4 --- Maintenance and notifications
 
--   Implement maintenance scheduling and logs.
--   Define behaviour when maintenance conflicts with existing bookings.
+-   Complete maintenance management workflows, administrative screens,
+    and logs on top of the Phase 3 interval model.
+-   Preserve the Phase 3 rule that maintenance cannot silently invalidate
+    an approved booking.
 -   Implement in-app notifications.
 -   Configure email delivery.
 -   Implement delivery failure handling.
@@ -1761,44 +1946,25 @@ phase. Do not silently convert assumptions into product policy.
                                                 restrictions only where   
                                                 policy requires           
 
-  D-06              Do pending bookings block   No; approval re-checks    Phase 3
-                    availability?               availability              
+  D-06              Do pending bookings block availability? No; pending do not block; re-check at approval. Phase 3
 
-  D-07              Who approves which resource Campus Manager for        Phase 3
-                    bookings?                   assigned campus; confirm  
-                                                exceptions                
+  D-07              Who approves bookings? Assigned-campus Campus Managers; Institution Admins institution-wide. Phase 3
 
-  D-08              Can requesters edit pending Permit edits/cancellation Phase 3
-                    bookings?                   while pending; confirm    
+  D-08              Can requesters edit pending bookings? Yes; fully revalidate, keep pending, and audit edits. Phase 3
 
-  D-09              Can approved bookings be    Define requester and      Phase 3
-                    cancelled, and by whom?     manager cancellation      
-                                                rules                     
+  D-09              Who may cancel and when? Requesters and scoped admins before start; reason required. Phase 3
 
-  D-10              What happens when           Require explicit          Phase 4
-                    maintenance overlaps an     resolution; never         
-                    approved booking?           silently invalidate       
+  D-10              What if maintenance overlaps an approved booking? Reject schedule until booking is resolved. Phase 3
 
-  D-11              Are resource types global   Global defaults with      Phase 2
-                    or                          institution-specific      
-                    institution-configurable?   configuration if needed   
+  D-11              Are resource types global or institution-configurable? Global defaults; institutional configuration if needed. Phase 2
 
-  D-12              Are equipment items         Model individual assets   Phase 2
-                    individually bookable or    first; confirm quantity   
-                    quantity-based?             booking need              
+  D-12              Individual assets or quantity booking? One identifiable resource per booking; quantity pools deferred. Phase 2
 
-  D-13              What are opening hours,     Institution/campus        Phase 3
-                    holidays, and booking       settings; confirm minimum 
-                    windows?                    rules                     
+  D-13              Opening hours and booking limits? Calendars deferred; 4-hour max, 60-day advance, institution defaults with campus overrides. Phase 3
 
-  D-14              What are the utilisation    Approved hours /          Phase 5
-                    denominator and peak-period available hours; agree on 
-                    definitions?                operating calendar        
+  D-14              What are utilisation definitions? Agree denominator and peak-period definitions before analytics. Phase 5
 
-  D-15              What timezone applies to    Store UTC-aware           Phase 3
-                    each institution/campus?    timestamps; configure     
-                                                institution timezone      
-
+  D-15              What timezone applies? Campus IANA timezone; store UTC; `Africa/Nairobi` initial default. Phase 3
   D-16              Which email provider will   Select provider before    Phase 4
                     be used?                    production notification   
                                                 rollout                   
@@ -1817,6 +1983,95 @@ phase. Do not silently convert assumptions into product policy.
                     commitments are required by reassess against          customers
                     customers?                  contracts and compliance  
   -----------------------------------------------------------------------------------------
+
+### Phase 1 decisions for the MVP
+
+The following starting decisions are confirmed for the first implementation:
+
+- **D-01:** A user may belong to multiple institutions.
+- **D-02:** A user has one role per institution membership. Staff/Lecturer uses
+  the existing Lecturer role; a separate Staff role is out of MVP scope.
+- **D-03:** Self-registration is disabled. Institution users are provisioned
+  by invitation. The platform Super Admin creates the institution and its
+  first Institution Admin through Django Admin. The Institution Admin may
+  invite/manage users across their institution. A Campus Manager may invite
+  only Students and Lecturers within assigned campus scope and cannot grant
+  Institution Admin or Campus Manager roles. The invitation must be
+  associated with a campus assigned to the inviting manager; this scopes the
+  inviter's authority, not the invited user's access. Student and Lecturer
+  memberships remain institution-wide under D-05. Invited users must accept
+  before their membership becomes active.
+- **D-04:** Users authenticate with email and password. A user with multiple
+  active memberships selects context with the `X-Institution-ID` request
+  header; the server validates it against active memberships. SSO is deferred.
+- **D-05:** Students and Lecturers may operate across all campuses in their
+  active institution. Campus Managers are limited to campuses assigned
+  through `MembershipCampus`.
+- **Tenant status gate:** Only `active` institutions grant tenant-scoped API
+  access. Both `pending` and `suspended` institutions deny that access,
+  regardless of membership status.
+- **Platform/tenant boundary:** Superuser or platform-admin status does not
+  bypass tenant membership or campus scoping. To test tenant workflows, a
+  platform administrator must also have an explicit active membership in the
+  target active institution.
+- **D-17:** Password recovery will use Django's time-limited, single-use
+  email-reset flow with generic responses. Email delivery must be configured
+  before production; recovery endpoints are not part of this initial login
+  slice.
+
+### Phase 3 booking decisions for the MVP
+
+-   **Availability:** Pending requests do not reserve a resource. Only
+  approved bookings block availability. Recheck availability during
+  approval; on conflict, return `409 booking_conflict` and leave the
+  request pending. Use half-open intervals `[start_at, end_at)`.
+-   **Approval authority:** An assigned Campus Manager may approve for
+  assigned campus(es); an Institution Admin may approve anywhere in
+  their institution. A requester cannot approve their own booking.
+  Platform Super Admin status is not a tenant-authorization bypass.
+-   **Pending edits:** A requester may edit their own pending booking.
+  Fully revalidate edits, keep the booking pending, never grant
+  approval, and append an audit event. Do not expose protected review
+  or ownership fields to normal writes.
+-   **Approved changes:** Do not use the pending edit operation for an
+  approved booking. An approved change requires a separate
+  revalidation-and-approval workflow. The existing approved interval
+  remains in force until approval. Persist proposals as separate
+  `BookingAmendment` records; the amendment requester cannot approve
+  their own amendment.
+-   **Cancellation:** A requester may cancel their own pending or
+  approved booking before its start. Institution Admins and properly
+  scoped Campus Managers may cancel before start. Require a reason and
+  record an audit event. Reject normal cancellation at or after start;
+  cancelled bookings immediately stop blocking availability.
+-   **Time and validity:** Require a future start and positive duration.
+  Store timestamps in UTC; use the campus IANA timezone for input and
+  display, not the browser timezone. Reject naive date-times. Use
+  `Africa/Nairobi` as the initial campus timezone default.
+-   **Scope:** A booking reserves one individually identifiable physical
+  resource. Quantity/pool reservations are deferred. Campus opening
+  hours, holiday calendars, and special operating-day rules are also
+  deferred.
+-   **History:** Do not run a background job to mark bookings completed
+  in v1. Past approved bookings may remain approved as historical
+  records.
+-   **Limits:** Enforce configurable maximum booking duration and
+  advance-booking windows. Institution defaults are 4 hours maximum
+  duration and 60 days maximum advance; campuses may override them.
+
+### Phase 3 implementation questions and dependencies
+
+-   Enforce that the requester membership and resource campus belong to
+  the same institution on every create, edit, approval, and amendment.
+  Ordinary foreign keys alone do not guarantee this cross-relation
+  invariant.
+-   Add the Campus timezone field and migrate existing campuses using
+  the documented default. Verify `btree_gist` availability and
+  migration permissions on the target PostgreSQL service before
+  relying on the exclusion constraint.
+-   D-14 remains open: agree on the utilization denominator and peak
+  period definitions before implementing analytics; campus opening
+  hours are currently deferred.
 
 ------------------------------------------------------------------------
 
