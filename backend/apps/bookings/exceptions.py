@@ -38,6 +38,10 @@ class MaintenanceValidationError(MaintenanceDomainError):
     code = 'invalid_maintenance'
 
 
+class MaintenanceCampusTimezoneError(MaintenanceValidationError):
+    code = 'campus_timezone_not_configured'
+
+
 class MaintenancePermissionDenied(MaintenanceDomainError):
     code = 'maintenance_permission_denied'
 

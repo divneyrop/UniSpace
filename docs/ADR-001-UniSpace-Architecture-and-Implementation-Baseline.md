@@ -278,13 +278,15 @@ Implemented and supported by repository code:
 - Tenant- and campus-scoped booking and availability REST APIs that delegate
   lifecycle operations to those services and reject protected client fields.
 - Maintenance scheduling, rescheduling, explicit lifecycle services,
-  tenant-scoped API actions, and immutable maintenance events.
+  tenant-scoped API actions (with filtering, detail event history, and
+  `campus_timezone_not_configured` validation), and immutable maintenance events.
 - Shared Resource-row availability locking and PostgreSQL concurrency
   verification for booking-versus-maintenance operations.
 - Shared X-Institution-ID tenant resolution.
 - Institution, campus, building and resource APIs.
-- Resource and invitation frontend workflows.
-- Migration structure and SQLite application tests.
+- Resource, invitation, and maintenance frontend workflows (Bootstrap 5 + Vitest
+  component tests).
+- Migration structure, SQLite application tests, and 131 PostgreSQL tests.
 
 Not implemented:
 

@@ -2,18 +2,21 @@ import { useEffect, useState } from 'react'
 import { useAuth } from './auth/useAuth.js'
 import InvitationAcceptance from './invitations/InvitationAcceptance.jsx'
 import InvitationManagementPanel from './invitations/InvitationManagementPanel.jsx'
+import MaintenanceWorkspace from './maintenance/MaintenanceWorkspace.jsx'
 import ResourceBrowser from './resources/ResourceBrowser.jsx'
 import './App.css'
 
 const navigationByRole = {
   institution_admin: [
     { id: 'resources', label: 'Resource management' },
+    { id: 'maintenance', label: 'Maintenance' },
     { id: 'invitations', label: 'Invitations' },
     { id: 'bookings', label: 'Booking approvals' },
     { id: 'institution', label: 'Institution settings' },
   ],
   campus_manager: [
     { id: 'resources', label: 'Campus resources' },
+    { id: 'maintenance', label: 'Maintenance' },
     { id: 'invitations', label: 'Invitations' },
     { id: 'bookings', label: 'Booking approvals' },
   ],
@@ -251,7 +254,6 @@ function Workspace() {
           />
         )}
         <aside
-          aria-hidden={!isMobileNavOpen}
           className={`sidebar${isMobileNavOpen ? ' is-open' : ''}`}
           id="primary-navigation"
         >
@@ -295,6 +297,12 @@ function Workspace() {
 
           {activeView === 'resources' ? (
             <ResourceBrowser institutionId={activeInstitutionId} role={role} />
+          ) : activeView === 'maintenance' ? (
+            <MaintenanceWorkspace
+              key={`${activeInstitutionId}:${role}`}
+              institutionId={activeInstitutionId}
+              role={role}
+            />
           ) : activeView === 'invitations' ? (
             <InvitationManagementPanel
               key={`${activeInstitutionId}:${role}`}

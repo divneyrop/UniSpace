@@ -4,10 +4,10 @@
 > ChatGPT (Principal Architect), VS Code (Builder), and Claude
 > (Reviewer / Technical Mentor).
 
-Last Updated: 2026-12-05 08:39 UTC
-Updated By: VS Code (Copilot SDK)
+Last Updated: 2026-12-05 14:51 UTC
+Updated By: Antigravity (Architecture Audit, BE-004/BE-005/BE-006 Completion)
 Current Branch: dev
-Latest Commit: 387bad6
+Latest Commit: 455ab90
 Overall Project Status: In Progress
 
 ---
@@ -69,15 +69,23 @@ Completed:
   requester membership and institution, resource status, and tenant
   consistency.
 - Transactional booking lifecycle services and maintenance scheduling
-  lifecycle/API, including immutable events and shared Resource-row locking.
+  lifecycle/API (including query filters, creator/location metadata, detail
+  event history, `campus_timezone_not_configured` error code, immutable
+  events, and shared Resource-row locking).
 - Tenant-scoped booking and availability REST APIs, including explicit
   booking review and amendment actions.
 - Tenant-scoped, role-scoped and campus-scoped resource discovery and management APIs.
-- React login, session refresh, institution selection, role-aware navigation and invitation UI.
+- React login, session refresh, institution selection, role-aware Bootstrap 5
+  navigation shell, and invitation UI.
 - React resource discovery and resource-management UI.
+- React maintenance workspace (`BE-006`) with campus-timezone-aware input and
+  display, filtering, detail event history, explicit lifecycle actions, conflict
+  handling (`maintenance_booking_conflict`, `campus_timezone_not_configured`),
+  and Vitest + React Testing Library component tests.
 
 In Progress:
-- Maintenance frontend (BE-006), after review of the completed booking API.
+- Booking frontend and integration (replacing the remaining booking/settings
+  placeholders in `App.jsx` after BE-005 and BE-006).
 
 Not Started:
 - Notifications and notification delivery.
@@ -131,10 +139,9 @@ Statuses:
 Tenant endpoints must reject pending and suspended institutions
 with HTTP 403.
 
-Implementation note: the current active-membership resolver rejects
-pending and suspended tenant contexts with Not Found / 404 in several
-tenant API paths. This should be reconciled to the invariant's required
-403 response before it is considered complete.
+Verified: `resolve_active_membership` in `apps/institutions/permissions.py`
+rejects pending and suspended institutions selected via `X-Institution-ID` with
+HTTP 403 while keeping unknown or out-of-membership active institutions as 404.
 
 ## Booking Integrity
 
@@ -205,7 +212,9 @@ Implemented API Endpoints:
 - Create/list/resend/revoke/preview/accept endpoints for /api/v1/invitations/.
 - CRUD and activate/deactivate endpoints for /api/v1/resources/.
 - CRUD endpoints for /api/v1/resource-types/ and /api/v1/resource-features/.
-- Tenant-scoped maintenance list/create/detail endpoints and explicit
+- Tenant-scoped maintenance list/create/detail endpoints with `campus_id`,
+  `resource_id`, `status`, `start_from`/`end_to` filtering, ordering, search,
+  read-only `events` history on detail/action responses, and explicit
   reschedule, start, complete, and cancel actions. Generic PATCH/DELETE
   are not exposed.
 - Tenant- and campus-scoped booking list/create/detail/edit endpoints,
@@ -259,14 +268,18 @@ Implemented Pages:
 - Login.
 - Authenticated overview.
 - Resource browser and management.
+- Maintenance workspace (`MaintenanceWorkspace`, `MaintenanceForm`,
+  `MaintenanceDetailPanel`).
 - Invitation management and invitation acceptance.
 
 Implemented Components:
 - AuthProvider and Axios JWT/session context.
 - Institution selector.
-- Role-aware workspace navigation.
+- Role-aware Bootstrap 5 workspace navigation.
 - Resource filtering and pagination.
 - Campus/building/resource creation and lifecycle controls.
+- Maintenance filtering, campus-timezone scheduling/rescheduling, explicit
+  lifecycle actions with confirmation, conflict handling, and event timeline.
 - Invitation creation, resend and revoke controls.
 
 Authentication State:
@@ -280,9 +293,12 @@ API Integration:
 - API and validation errors are surfaced in existing panels.
 
 Role-Based UI:
-- Institution Admin navigation and management controls.
-- Campus Manager resource, invitation and approval placeholders.
-- Lecturer and Student browse-resource and booking placeholders.
+- Institution Admin navigation, catalog/invitation/maintenance controls, and
+  booking approval/settings placeholders.
+- Campus Manager resource, invitation, maintenance controls, and booking
+  approval placeholder.
+- Lecturer and Student browse-resource and booking placeholders (maintenance
+  navigation and actions hidden).
 
 ---
 
@@ -338,11 +354,9 @@ Data Migration Risks:
 Last Test Run: 2026-12-05
 
 Backend:
-- PostgreSQL: 126 tests passed across accounts (17), institutions (32),
-  resources (13), booking persistence (10), booking REST API (12), booking
-  services (20), maintenance domain (16), and maintenance API (6).
-- SQLite: 67 tests passed and the five PostgreSQL-only exclusion tests were
-  skipped (72 tests total).
+- PostgreSQL: 131 tests passed across accounts (17), institutions (32),
+  resources (13), booking persistence (10), booking services (20),
+  maintenance domain (16), maintenance API (8), and booking REST API (15).
 - Booking exclusion behavior and migration were verified on PostgreSQL.
 - PostgreSQL booking-approval versus maintenance-scheduling concurrency
   verification remains in the regression suite and uses independent worker
@@ -351,10 +365,11 @@ Backend:
   validation and timezone-change permissions passed.
 
 Frontend:
-- Component tests: Not Run
-- Integration tests: Not Run
-- Build: Pass
-- Lint: Pass
+- Unit and Component Tests (Vitest + React Testing Library): 11 passed
+  (`campusTime.test.js` 4, `MaintenanceWorkspace.test.jsx` 7).
+- Integration / E2E tests: Not Run (mocked API responses used in component suite).
+- Build: Pass (`vite build`, 93 modules transformed).
+- Lint: Pass (`eslint .`).
 
 PostgreSQL Verification:
 - `btree_gist`: Installed by migration and verified present.
@@ -366,29 +381,13 @@ PostgreSQL Verification:
   blocking intervals.
 
 Test Commands:
-- `python manage.py test apps.accounts.tests apps.institutions.tests apps.resources.tests apps.bookings.tests` - 72 passed on PostgreSQL.
-- Same command with `DATABASE_URL=sqlite:///:memory:` - 67 passed,
-  5 PostgreSQL-only tests skipped (72 tests total).
-- `python manage.py migrate institutions --noinput` - campus timezone
-  migration applied on PostgreSQL; existing campus count stayed at 1 and
-  its timezone remained null.
-- `python manage.py test apps.accounts.tests --keepdb --noinput` - 17 passed.
-- `python manage.py test apps.institutions.tests --keepdb --noinput` - 32 passed.
-- `python manage.py test apps.resources.tests --keepdb --noinput` - 13 passed.
-- `python manage.py test apps.bookings.tests --keepdb --noinput` - 10 passed.
-- `python manage.py test apps.bookings.test_services --keepdb --noinput` - 20 passed.
-- `python manage.py test apps.bookings.test_maintenance --keepdb --noinput` - 16 passed, including the booking-versus-maintenance concurrency test.
-- `python manage.py test apps.bookings.test_maintenance_api --keepdb --noinput` - 6 passed.
-- `python manage.py test apps.bookings.test_booking_api --keepdb --noinput` - 12 passed.
-- Combined BE-001 through BE-005 booking and maintenance modules - 64 passed.
-- Account, institution and resource regression modules - 62 passed.
-- `python manage.py migrate bookings --noinput` - maintenance migration applied.
-- `python manage.py showmigrations bookings` - migrations 0001, 0002, and 0003 applied.
-- `python manage.py makemigrations --check --dry-run` - no changes detected.
-- `python manage.py check` - no issues.
+- `backend\.venv\Scripts\python.exe backend\manage.py check` - passed (0 issues).
+- `backend\.venv\Scripts\python.exe backend\manage.py makemigrations --check --dry-run` - no changes detected.
+- `backend\.venv\Scripts\python.exe backend\manage.py test apps.accounts.tests apps.institutions.tests apps.resources.tests apps.bookings.tests apps.bookings.test_services apps.bookings.test_maintenance apps.bookings.test_maintenance_api apps.bookings.test_booking_api --keepdb --noinput` - 131 passed on PostgreSQL.
 - `git diff --check` - passed.
-- `npm run build` - passed; 83 modules transformed.
-- `npm run lint` - passed.
+- `npm run test` (in `frontend/`) - 11 passed (`campusTime.test.js` 4, `MaintenanceWorkspace.test.jsx` 7).
+- `npm run lint` (in `frontend/`) - passed.
+- `npm run build` (in `frontend/`) - passed; 93 modules transformed.
 
 Known Failures:
 - The initial unlabelled Django test command discovered zero tests.
@@ -475,126 +474,35 @@ in the approved ticket.
 
 # 10. CURRENT TASK
 
-Ticket ID: UNISPACE-BE-005
-Title: Booking REST API
+Ticket ID: UNISPACE-BE-006 & Architecture Audit
+Title: BE-004 Gaps, BE-005 Verification, BE-006 Maintenance Frontend & Architecture Audit
 
 Status:
-Implemented. Booking and availability endpoints are covered by 12 focused
-PostgreSQL API tests; the 126-test backend regression set, Django checks,
-migration checks, and diff checks pass.
-
-Objective:
-Expose the BE-003 booking services through a secure tenant-scoped API
-without duplicating workflow logic in views or serializers.
-
-Scope:
-- List, create, retrieve and edit pending bookings.
-- Expose explicit approve, reject, cancel, amendment request/review actions.
-- Expose availability based on approved bookings and blocking maintenance.
-- Enforce tenant and campus scoping before pagination and object lookup.
-- Delegate lifecycle rules to booking domain services.
-
-Out of Scope:
-- Booking frontend, notifications, analytics, and new booking policy
-  decisions.
-
-Acceptance Criteria:
-- Listed booking and availability endpoints are available under
-  `/api/v1/bookings/`.
-- All operations enforce active tenant membership and campus scope; the
-  platform superuser role grants no tenant bypass.
-- Protected lifecycle fields are not writable through create or patch.
-- Booking workflows delegate to services and preserve stable conflict
-  responses and immutable event history.
-- Availability checks both approved bookings and blocking maintenance.
-
-Affected Areas:
-- `backend/apps/bookings/`
-- `docs/MVP TDD.md`
-- `docs/ADR-001-UniSpace-Architecture-and-Implementation-Baseline.md`
-- `docs/STATUS.md`
-
-Dependencies:
-- Repository snapshot and current toolchain.
-
-Assigned Agent:
-VS Code (Copilot SDK)
-
----
+Implemented and verified. All BE-004 API gaps (`MaintenanceFilter`, creator/location metadata, detail/action `events`, `campus_timezone_not_configured`), BE-005 Booking REST API (15 PostgreSQL API tests), BE-006 Maintenance Frontend (11 Vitest unit/component tests, ESLint, Vite build), and the pre-expansion architecture audit pass are verified. Ready for milestone commit confirmation on branch `dev`.
 
 # 11. LAST COMPLETED TASK
 
-Ticket:
-UNISPACE-BE-005 - Booking REST API
+Tickets:
+BE-004 Maintenance API completion, UNISPACE-BE-005 Booking REST API, UNISPACE-BE-006 Maintenance Frontend, and Architecture Audit.
 
 Implementation Summary:
-Added booking list/create/detail/pending-edit endpoints, explicit
-approval/rejection/cancellation and amendment lifecycle routes, and a
-booking availability endpoint. Views and serializers delegate lifecycle
-operations to BE-003 services; availability checks use the shared
-Resource-row lock and approved-booking/blocking-maintenance query.
-
-Querysets are scoped to active institution and assigned campus before
-pagination. Non-reviewers only see their own bookings. Client-controlled
-reviewer, state and requester-membership fields are rejected, and the
-platform administrator flag does not bypass tenant access.
-
-Files Created:
-- `backend/apps/bookings/test_booking_api.py`
-
-Files Modified:
-- `backend/apps/bookings/serializers.py`
-- `backend/apps/bookings/services.py`
-- `backend/apps/bookings/urls.py`
-- `backend/apps/bookings/views.py`
-- `docs/MVP TDD.md`
-- `docs/ADR-001-UniSpace-Architecture-and-Implementation-Baseline.md`
-- `docs/STATUS.md`
+- Completed BE-004 gaps: added `MaintenanceFilter` (`campus_id`, `resource_id`, `status`, `start_from`, `end_to`), ordering/search on `/api/v1/maintenance/`, read-only creator/location metadata, `events` history on detail and action responses, and `campus_timezone_not_configured` error code.
+- Verified and cleaned up BE-005: removed duplicate `validate_resource_id` on `BookingCreateSerializer` and expanded `test_booking_api.py` to 15 PostgreSQL tests covering unauthenticated/non-active-institution `403`, conflict `409` rollback on amendments, tenant/campus isolation, and availability.
+- Built BE-006 Maintenance Frontend: wired Bootstrap 5 + `@fontsource/inter` shell, added `campusTime.js`, `maintenanceErrors.js`, `MaintenanceForm.jsx`, `MaintenanceDetailPanel.jsx`, `MaintenanceWorkspace.jsx`, and Vitest + React Testing Library tests (`11 passed`).
+- Audited multi-tenancy, lifecycle enforcement, PostgreSQL exclusion + shared Resource-row locking, timezone validation, and MVP infrastructure boundaries.
 
 Tests Executed:
-- Focused PostgreSQL booking API tests: 12 passed.
-- BE-001 through BE-005 booking and maintenance modules: 64 passed.
-- Account, institution and resource regression modules: 62 passed.
-- 126 PostgreSQL regression tests passed in total. The maintenance domain
-  suite includes the actual competing booking-approval/maintenance-creation
-  race with independent connections and a synchronization barrier.
-- Django system check passed.
-- `makemigrations --check --dry-run`: no changes detected.
-- `git diff --check` passed.
-
-Review Status:
-Implemented and verified; ready for review.
-
-Outstanding Issues:
-- Booking and maintenance frontend work, notifications and analytics remain
-  follow-up work.
-- Existing campuses require deliberate timezone assignment by an
-  Institution Admin before local-time booking workflows can be enabled.
-
----
+- Backend PostgreSQL suite: 131 passed (`accounts` 17, `institutions` 32, `resources` 13, `bookings` 69).
+- Django system check & `makemigrations --check --dry-run`: passed.
+- Frontend `npm run test`: 11 passed.
+- Frontend `npm run lint`: passed.
+- Frontend `npm run build`: passed (93 modules transformed).
+- `git diff --check`: passed.
 
 # 12. NEXT ACTION
 
 Immediate Next Task:
-Implement the maintenance frontend (UNISPACE-BE-006) against the existing
-maintenance API, following the provided ticket.
-
-Reason:
-The BE-006 ticket depends on the completed BE-004 maintenance API and is
-the next item in the user-approved implementation sequence.
-
-Prerequisites:
-- Reuse the existing Axios client, authentication, active institution
-  context, and React component conventions.
-- Display and submit times using each campus's configured timezone; do not
-  default unconfigured campuses to a presumed timezone.
-
-Definition of Done:
-- Authorized managers can list, create, view, reschedule and transition
-  maintenance through the existing explicit API actions.
-- Campus scope, loading/error/empty states, timezone behavior and conflict
-  handling are covered.
-- Tests pass and STATUS records actual verification.
+Confirm milestone commit messages on branch `dev`, then proceed to the Booking Frontend & integration (connecting `Booking approvals` and `My bookings` in `App.jsx` to `/api/v1/bookings/`), followed by Notifications and Analytics.
 
 ---
 

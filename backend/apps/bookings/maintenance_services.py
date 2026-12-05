@@ -20,6 +20,7 @@ from .availability import (
 from .exceptions import (
     BookingValidationError,
     MaintenanceBookingConflict,
+    MaintenanceCampusTimezoneError,
     MaintenanceConflict,
     MaintenanceNotFound,
     MaintenancePermissionDenied,
@@ -99,6 +100,10 @@ def _ensure_resource_available_for_maintenance(resource):
         raise MaintenanceValidationError(
             {'resource': 'Maintenance requires an active resource.'}
         )
+    if not campus.timezone:
+        raise MaintenanceCampusTimezoneError(
+            {'timezone': 'This campus has no configured timezone.'}
+        )
     try:
         get_campus_timezone(campus)
     except DjangoValidationError as error:
@@ -107,6 +112,10 @@ def _ensure_resource_available_for_maintenance(resource):
 
 
 def _parse_maintenance_interval(start_at, end_at, campus):
+    if not campus.timezone:
+        raise MaintenanceCampusTimezoneError(
+            {'timezone': 'This campus has no configured timezone.'}
+        )
     try:
         return (
             parse_campus_datetime(start_at, campus, 'start_at'),
