@@ -344,7 +344,7 @@ class InstitutionHierarchyApiTests(TestCase):
             role=InstitutionMembership.Role.CAMPUS_MANAGER,
             status=InstitutionMembership.Status.ACTIVE,
         )
-        InstitutionMembership.objects.create(
+        self.admin_membership = InstitutionMembership.objects.create(
             user=self.admin,
             institution=self.first_institution,
             role=InstitutionMembership.Role.INSTITUTION_ADMIN,
@@ -577,12 +577,14 @@ class InstitutionHierarchyApiTests(TestCase):
             resource_type=resource_type,
             name='Annex Room',
         )
-        MaintenanceRecord.objects.create(
+        maintenance = MaintenanceRecord(
             resource=other_resource,
             issue='AC service',
             start_at=start_at,
             end_at=start_at + timedelta(hours=1),
             created_by=self.admin,
+        )
+        maintenance.save(
             _service_write_token=MaintenanceRecord._SERVICE_WRITE_TOKEN,
         )
         locked_by_maintenance = self.client.patch(

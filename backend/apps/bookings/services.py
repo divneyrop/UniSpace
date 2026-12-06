@@ -1,3 +1,5 @@
+import logging
+
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
 from django.utils import timezone
@@ -25,6 +27,8 @@ from .exceptions import (
     BookingValidationError,
 )
 from .models import Booking, BookingAmendment, BookingEvent
+
+logger = logging.getLogger(__name__)
 
 
 def _get_resource(resource_id):
@@ -192,7 +196,23 @@ def _record_event(
     )
     _clean_model(event)
     event.save(force_insert=True)
+    transaction.on_commit(
+        lambda: _create_booking_notifications(event.pk)
+    )
     return event
+
+
+def _create_booking_notifications(event_id):
+    """Create in-app notifications once the booking transaction commits."""
+    from apps.notifications.services import notify_booking_event
+
+    try:
+        notify_booking_event(event_id)
+    except Exception:
+        logger.exception(
+            'Could not create notifications for booking event %s',
+            event_id,
+        )
 
 
 def _is_overlap_constraint_error(error):

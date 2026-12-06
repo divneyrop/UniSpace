@@ -4,10 +4,10 @@
 > ChatGPT (Principal Architect), VS Code (Builder), and Claude
 > (Reviewer / Technical Mentor).
 
-Last Updated: 2026-12-06 13:15 UTC
-Updated By: Buffy (Frontend Identity Delivery, Responsive Review, V1 MVP Backend Gap Audit)
+Last Updated: 2026-12-06 14:10 UTC
+Updated By: Buffy (BE-009 in-app notifications, BE-010 email delivery)
 Current Branch: dev
-Latest Commit: d6d1851
+Latest Commit: 21eb78d (before BE-009/BE-010)
 Overall Project Status: In Progress
 
 ---
@@ -192,7 +192,11 @@ Django Apps:
   transactional booking lifecycle services and tenant-scoped booking and
   availability APIs, maintenance scheduling services/API, immutable
   booking and maintenance events, and shared availability locking.
-- notifications: Django app shell only; no implemented models or APIs.
+- notifications: `Notification` and `EmailDelivery` models, a booking-event
+  notification service scheduled with `transaction.on_commit`, an own-only
+  notification API (list, read, read-all, unread-count), post-commit email
+  delivery through the configured backend, and the `send_pending_emails`
+  retry command.
 - analytics: Django app shell only; no implemented models or APIs.
 
 Implemented Models:
@@ -208,6 +212,8 @@ Implemented Models:
   resource catalog and institution-scoped inventory.
 - Booking / BookingAmendment / BookingEvent / MaintenanceRecord /
   MaintenanceEvent: booking lifecycle persistence and immutable histories.
+- Notification / EmailDelivery: per-user booking notifications derived from
+  `BookingEvent` and recorded email delivery state with retry support.
 
 Implemented API Endpoints:
 - POST /api/v1/auth/token/: JWT login.
@@ -232,6 +238,10 @@ Implemented API Endpoints:
   explicit approval/rejection/cancellation and amendment actions, plus a
   shared booking-and-maintenance availability endpoint. Generic PUT and
   lifecycle-field updates are not exposed.
+- GET /api/v1/notifications/ with `is_read`/`type` filters, search and newest-first
+  ordering; POST /api/v1/notifications/{id}/read/ and /notifications/read-all/;
+  GET /api/v1/notifications/unread-count/. These are user-owned and need no
+  X-Institution-ID.
 
 Authentication:
 - Simple JWT access and refresh tokens.
@@ -328,6 +338,7 @@ Latest Applied Migration:
 - bookings 0003_maintenanceevent_and_more
 - resources 0001_initial
 - accounts 0002_user_email_verified_at
+- notifications 0001_initial, 0002_emaildelivery
 
 Pending Migrations:
 - None detected by makemigrations --check --dry-run
@@ -368,12 +379,13 @@ Data Migration Risks:
 
 # 6. TESTING STATE
 
-Last Test Run: 2026-12-05
+Last Test Run: 2026-12-06
 
 Backend:
-- PostgreSQL: 131 tests passed across accounts (17), institutions (32),
-  resources (13), booking persistence (10), booking services (20),
-  maintenance domain (16), maintenance API (8), and booking REST API (15).
+- PostgreSQL: 159 tests passed on 2026-12-06 across the ten explicit
+  app/module labels, including 12 in-app notification tests and 7 email
+  delivery tests (`apps.notifications.test_notifications`,
+  `apps.notifications.test_email_delivery`).
 - Booking exclusion behavior and migration were verified on PostgreSQL.
 - PostgreSQL booking-approval versus maintenance-scheduling concurrency
   verification remains in the regression suite and uses independent worker
@@ -489,6 +501,12 @@ Drafted implementation tickets (all under `docs/tickets/`):
 | GAP-010 | No health/readiness endpoint for Render health checks. | TDD 17.3 | Low | None (deployment) |
 | GAP-011 | Production settings are incomplete. `CSRF_TRUSTED_ORIGINS` documented in TDD 17.2 is never read, secure-cookie/HTTPS settings are unverified, and required production environment variables are not validated at startup. | TDD 15.1, 17.2 | Medium (deployment) | None (deployment) |
 
+GAP-003 and GAP-004 are now implemented by BE-009 and BE-010: booking events
+raise notifications after commit, and each notification produces an
+`EmailDelivery` row that is sent through the configured backend and retried by
+`python manage.py send_pending_emails --limit=<n>`. The remaining GAP rows are
+still open.
+
 Technical Debt:
 - Add a repeatable PostgreSQL verification service/configuration for CI.
 - Separate test discovery configuration or test package structure if app
@@ -528,8 +546,8 @@ Title: Frontend Allocation-Register Identity, Responsive Review & Backend Gap Re
 
 Status:
 Frontend identity (commits `11a0143`, `d6d1851`) implemented, reviewed at
-1440px and 390px, and pushed to `dev`. Backend feature work is paused pending
-the ordered gap register in section 8.1; the next implementation slice is
+1440px and 390px, and pushed to `dev`. BE-009 (GAP-003) and BE-010 (GAP-004)
+are implemented and tested on PostgreSQL. The next backend slice is
 institution settings (GAP-001) plus membership administration (GAP-002,
 GAP-008).
 
@@ -559,7 +577,7 @@ Implement the section 8.1 gaps in dependency order:
 1. GAP-001 (`docs/tickets/BE-007-institution-settings-api.md`): institution settings read/update API and serializer validation against the platform caps, then wire the Institution settings screen.
 2. GAP-002/GAP-008 (`docs/tickets/BE-008-membership-administration-and-audit-events.md`): membership administration (detail, role change under invitation authority rules, suspend/reactivate) with immutable audit events.
 3. Booking approval queue screen against the existing `/api/v1/bookings/?status=pending/` list and approve/reject actions; no new endpoints required.
-4. GAP-003/GAP-004 (`docs/tickets/BE-009-in-app-notifications.md`, `BE-010-email-delivery-pipeline.md`): notification persistence, in-app API and post-commit email delivery for booking lifecycle events (after DEC-005).
+4. GAP-003/GAP-004 (`docs/tickets/BE-009-in-app-notifications.md`, `BE-010-email-delivery-pipeline.md`): DONE - notification persistence, in-app API and post-commit email delivery for booking lifecycle events, with the `send_pending_emails` retry command.
 5. GAP-005 (`docs/tickets/BE-011-analytics-and-reporting.md`): booked-hours/counts, most/least-used, peak-period and campus reports; utilisation percentage deferred with D-14.
 6. GAP-009 (`docs/tickets/BE-013-availability-aware-discovery.md`): availability filter on resource discovery.
 7. Release hardening: GAP-006/GAP-007 (`BE-012-password-reset-and-auth-throttling.md`) and GAP-010/GAP-011 (`BE-014-deployment-hardening.md`).
@@ -574,6 +592,10 @@ Important Context:
   do not prove the PostgreSQL exclusion constraint.
 
 Recent Changes:
+- Implemented BE-009 (in-app notifications derived from booking events) and
+  BE-010 (post-commit email delivery, `EmailDelivery` state and the
+  `send_pending_emails` retry command). Backend suite: 159 passed on
+  PostgreSQL.
 - Delivered the allocation-register frontend identity (commits `11a0143`, `d6d1851`): custom CSS tokens and surfaces on Bootstrap 5, Archivo/Newsreader type, rebuilt login day sheet, restyled ledger and status surfaces, responsive fixes.
 - Added the requester booking workspace (`BookingWorkspace`) and its Vitest suite (`6 passed`).
 - Recorded the V1 MVP backend gap register in section 8.1 and refreshed the frontend stack, test counts and next action.
