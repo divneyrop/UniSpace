@@ -112,7 +112,7 @@ The MVP should demonstrate that it can:
 ┌────────────────────────────────────────────────────────────┐
 │                        Web Browser                         │
 │                                                            │
-│                    React + Vite + MUI                      │
+│                 React + Vite + Bootstrap 5                 │
 │                 Axios API client / Router                  │
 └──────────────────────────────┬─────────────────────────────┘
                                │ HTTPS / JSON / JWT
@@ -250,7 +250,8 @@ the MVP unless a demonstrated requirement justifies them.
   React               Component-based user interface
   Vite                Frontend development and build tooling
   Axios               HTTP client
-  Material UI (MUI)   UI component library
+  Bootstrap 5         UI component and layout framework
+  Custom CSS          Design tokens, typography and surface styling
 
 **Recommended additions, subject to implementation needs:**
 
@@ -1411,6 +1412,15 @@ Institution Admins and assigned Campus Managers may review within scope.
 Availability reports free only when neither approved bookings nor blocking
 maintenance overlaps the requested interval.
 
+Implemented in the repository: authentication, current-user context, campuses,
+buildings, campus assignments, memberships (list only), invitations, resources,
+resource types, resource features, bookings, booking review, booking
+amendments, availability and maintenance. Not yet implemented: institution
+settings (`GET/PATCH /institutions/{id}/`), membership administration beyond the
+read-only list, notifications, analytics, and password reset. The ordered
+backend gap register with frontend dependencies lives in `STATUS.md` section
+8.1.
+
 ### 12.3 HTTP status guidance
 
   -----------------------------------------------------------------------
@@ -2241,7 +2251,7 @@ that the backend may later reject.
     enhancements.
 -   **UniSpace MVP Scope:** Agreed initial module list and stack:
     Django, Django REST Framework, PostgreSQL, Simple JWT, React, Vite,
-    Axios, Material UI, Render, Vercel, and Neon.
+    Axios, Bootstrap 5 with custom CSS, Render, Vercel, and Neon.
 
 Keep this TDD aligned with the SRS. When a product decision changes,
 update the relevant requirement, decision record, model/API design, and

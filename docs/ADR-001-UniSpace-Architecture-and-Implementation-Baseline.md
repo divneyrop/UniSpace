@@ -216,7 +216,8 @@ The frontend will provide role-aware:
 - Institution, campus and building management.
 - Resource discovery and management.
 - Invitation management and acceptance.
-- Booking workflows in later implementation.
+- Requester booking workflows (create, edit pending, cancel) for Lecturers and
+  Students; booking approval screens in later implementation.
 - Notification and analytics views in later implementation.
 
 Frontend navigation and permissions must mirror backend authorization,
@@ -284,20 +285,28 @@ Implemented and supported by repository code:
   verification for booking-versus-maintenance operations.
 - Shared X-Institution-ID tenant resolution.
 - Institution, campus, building and resource APIs.
-- Resource, invitation, and maintenance frontend workflows (Bootstrap 5 + Vitest
-  component tests).
+- Resource, invitation, maintenance, and requester booking frontend workflows
+  on Bootstrap 5 with a custom CSS design system (Archivo/Newsreader, shared
+  tokens and surfaces) and 19 Vitest component tests.
 - Migration structure, SQLite application tests, and 131 PostgreSQL tests.
 
-Not implemented:
+Not implemented (ordered gap register in `STATUS.md` section 8.1):
 
-- Notifications.
+- Institution settings API.
+- Membership administration beyond the read-only list.
+- Notifications and email delivery configuration.
 - Analytics and reporting.
+- Password reset, login throttling, and generic audit events.
+- Health endpoint and complete production settings validation.
 
 ## Open Decisions
 
 No new architectural decisions are required for the implemented BE-005
 booking API. Future API additions must preserve the tenant scoping,
-domain-service, and shared availability-locking boundaries above.
+domain-service, and shared availability-locking boundaries above. Two
+product/operational decisions still gate the remaining MVP backend:
+utilisation and peak-period definitions (TDD D-14) and the email provider and
+delivery strategy (TDD D-16).
 
 ## References
 
