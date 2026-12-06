@@ -275,13 +275,6 @@ def create_booking(
         end_at,
         resource.building.campus,
     )
-    assert_resource_available(
-        resource_id,
-        parsed_start,
-        parsed_end,
-        locked_resources=locked_resources,
-    )
-
     booking = Booking(
         resource=resource,
         requester_membership=membership,
@@ -291,6 +284,12 @@ def create_booking(
         status=Booking.Status.PENDING,
     )
     _clean_model(booking)
+    assert_resource_available(
+        resource_id,
+        parsed_start,
+        parsed_end,
+        locked_resources=locked_resources,
+    )
     booking.save(force_insert=True)
     state = _booking_state(booking)
     _record_event(
@@ -303,7 +302,6 @@ def create_booking(
     return booking
 
 
-@transaction.atomic
 def check_resource_availability(
     *,
     actor,
@@ -317,21 +315,26 @@ def check_resource_availability(
     _ensure_resource_access(membership, resource)
     _ensure_resource_bookable(resource)
 
-    locked_resources = lock_resources_for_availability([resource_id])
-    resource = locked_resources[str(resource_id)]
-    _ensure_resource_access(membership, resource)
-    _ensure_resource_bookable(resource)
     parsed_start, parsed_end = _parse_interval(
         start_at,
         end_at,
         resource.building.campus,
     )
+    candidate = Booking(
+        resource=resource,
+        requester_membership=membership,
+        start_at=parsed_start,
+        end_at=parsed_end,
+        purpose='Availability check',
+        status=Booking.Status.PENDING,
+    )
+    _clean_model(candidate, validate_constraints=False)
     try:
         assert_resource_available(
             resource_id,
             parsed_start,
             parsed_end,
-            locked_resources=locked_resources,
+            require_lock=False,
         )
     except BookingConflict:
         return False
@@ -376,14 +379,6 @@ def edit_pending_booking(
         if end_at is not None
         else booking.end_at
     )
-    assert_resource_available(
-        target_resource_id,
-        new_start,
-        new_end,
-        exclude_booking_id=booking.pk,
-        locked_resources=locked_resources,
-    )
-
     previous_state = _booking_state(booking)
     booking.resource = target_resource
     booking.start_at = new_start
@@ -395,6 +390,13 @@ def edit_pending_booking(
     changes = _changed_fields(previous_state, new_state)
     if not changes:
         return booking
+    assert_resource_available(
+        target_resource_id,
+        new_start,
+        new_end,
+        exclude_booking_id=booking.pk,
+        locked_resources=locked_resources,
+    )
     _save_booking(
         booking,
         ['resource', 'start_at', 'end_at', 'purpose', 'updated_at'],
@@ -536,6 +538,31 @@ def cancel_booking(*, actor, booking_id, reason, reviewer_membership_id=None):
 
 
 @transaction.atomic
+def complete_booking(*, actor, reviewer_membership_id, booking_id):
+    booking = _get_booking(booking_id, for_update=True)
+    if booking.status != Booking.Status.APPROVED:
+        raise BookingStateError('Only approved bookings may be completed.')
+    if timezone.now() < booking.end_at:
+        raise BookingStateError('A booking cannot be completed before its end time.')
+
+    locked_resources = lock_resources_for_availability([booking.resource_id])
+    resource = locked_resources[str(booking.resource_id)]
+    _reviewer_for_resources(actor, reviewer_membership_id, [resource])
+
+    previous_state = _booking_state(booking)
+    booking.status = Booking.Status.COMPLETED
+    _save_booking(booking, ['status', 'updated_at'])
+    _record_event(
+        booking=booking,
+        actor=actor,
+        event_type=BookingEvent.Type.BOOKING_COMPLETED,
+        previous_state=previous_state,
+        new_state=_booking_state(booking),
+    )
+    return booking
+
+
+@transaction.atomic
 def request_amendment(
     *,
     actor,
@@ -582,6 +609,15 @@ def request_amendment(
     proposed_purpose = (
         _normalize_purpose(purpose) if purpose is not None else booking.purpose
     )
+    if (
+        target_resource.pk == booking.resource_id
+        and proposed_start == booking.start_at
+        and proposed_end == booking.end_at
+        and proposed_purpose == booking.purpose
+    ):
+        raise BookingValidationError(
+            {'non_field_errors': 'Specify at least one change to request an amendment.'}
+        )
     proposed_booking = Booking(
         resource=target_resource,
         requester_membership=membership,

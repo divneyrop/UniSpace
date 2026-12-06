@@ -42,14 +42,16 @@ from .maintenance_services import (
     reschedule_maintenance,
     start_maintenance,
 )
-from .models import Booking, MaintenanceRecord
+from .models import Booking, BookingAmendment, BookingEvent, MaintenanceRecord
 from .serializers import (
     BookingAmendmentRequestSerializer,
     BookingAmendmentSerializer,
     BookingAvailabilitySerializer,
     BookingCreateSerializer,
+    BookingDetailSerializer,
     BookingEditSerializer,
     BookingEmptyActionSerializer,
+    BookingEventSerializer,
     BookingReasonSerializer,
     BookingRecordSerializer,
     MaintenanceCreateSerializer,
@@ -63,6 +65,7 @@ from .services import (
     approve_booking,
     cancel_booking,
     check_resource_availability,
+    complete_booking,
     create_booking,
     edit_pending_booking,
     reject_amendment,
@@ -149,9 +152,34 @@ def _scoped_resource_queryset(membership):
     return queryset
 
 
+class BookingFilter(filters.FilterSet):
+    status = filters.ChoiceFilter(choices=Booking.Status.choices)
+    resource_id = filters.UUIDFilter(field_name='resource_id')
+    campus_id = filters.UUIDFilter(field_name='resource__building__campus_id')
+    start_from = filters.IsoDateTimeFilter(field_name='end_at', lookup_expr='gt')
+    end_to = filters.IsoDateTimeFilter(field_name='start_at', lookup_expr='lt')
+
+    class Meta:
+        model = Booking
+        fields = []
+
+
 class BookingListCreateView(generics.ListAPIView):
     serializer_class = BookingRecordSerializer
     permission_classes = [IsAuthenticated, HasBookingMembership]
+    filter_backends = [DjangoFilterBackend, OrderingFilter, SearchFilter]
+    filterset_class = BookingFilter
+    ordering_fields = ['start_at', 'end_at', 'created_at', 'status']
+    ordering = ['-start_at']
+    search_fields = [
+        'purpose',
+        'resource__name',
+        'resource__building__name',
+        'resource__building__campus__name',
+        'requester_membership__user__email',
+        'requester_membership__user__first_name',
+        'requester_membership__user__last_name',
+    ]
 
     def get_queryset(self):
         return _scoped_booking_queryset(self.request)
@@ -175,18 +203,29 @@ class BookingListCreateView(generics.ListAPIView):
                 purpose=values['purpose'],
             )
         )
+        booking = (
+            _scoped_booking_queryset(request)
+            .prefetch_related(
+                'events__actor',
+                'amendments__proposed_resource__building__campus',
+            )
+            .get(pk=booking.pk)
+        )
         return Response(
-            BookingRecordSerializer(booking).data,
+            BookingDetailSerializer(booking).data,
             status=HTTP_201_CREATED,
         )
 
 
 class BookingDetailView(generics.RetrieveAPIView):
-    serializer_class = BookingRecordSerializer
+    serializer_class = BookingDetailSerializer
     permission_classes = [IsAuthenticated, HasBookingMembership]
 
     def get_queryset(self):
-        return _scoped_booking_queryset(self.request)
+        return _scoped_booking_queryset(self.request).prefetch_related(
+            'events__actor',
+            'amendments__proposed_resource__building__campus',
+        )
 
     def patch(self, request, *args, **kwargs):
         self.check_permissions(request)
@@ -207,7 +246,8 @@ class BookingDetailView(generics.RetrieveAPIView):
                 **values,
             )
         )
-        return Response(BookingRecordSerializer(booking).data)
+        booking = self.get_queryset().get(pk=booking.pk)
+        return Response(BookingDetailSerializer(booking).data)
 
 
 class BookingActionView(APIView):
@@ -231,7 +271,15 @@ class BookingActionView(APIView):
                 **values,
             )
         )
-        return Response(BookingRecordSerializer(booking).data)
+        booking = (
+            _scoped_booking_queryset(request)
+            .prefetch_related(
+                'events__actor',
+                'amendments__proposed_resource__building__campus',
+            )
+            .get(pk=booking.pk)
+        )
+        return Response(BookingDetailSerializer(booking).data)
 
 
 class BookingApproveView(BookingActionView):
@@ -251,8 +299,35 @@ class BookingCancelView(BookingActionView):
     reviewer_required = True
 
 
-class BookingAmendmentRequestView(APIView):
+class BookingCompleteView(BookingActionView):
+    service = complete_booking
+    reviewer_required = True
+
+
+class BookingEventListView(generics.ListAPIView):
+    serializer_class = BookingEventSerializer
     permission_classes = [IsAuthenticated, HasBookingMembership]
+
+    def get_queryset(self):
+        booking = get_object_or_404(
+            _scoped_booking_queryset(self.request),
+            pk=self.kwargs['pk'],
+        )
+        return BookingEvent.objects.filter(booking=booking).select_related('actor')
+
+
+class BookingAmendmentRequestView(generics.ListAPIView):
+    serializer_class = BookingAmendmentSerializer
+    permission_classes = [IsAuthenticated, HasBookingMembership]
+
+    def get_queryset(self):
+        booking = get_object_or_404(
+            _scoped_booking_queryset(self.request),
+            pk=self.kwargs['pk'],
+        )
+        return BookingAmendment.objects.filter(booking=booking).select_related(
+            'proposed_resource__building__campus'
+        )
 
     def post(self, request, pk):
         self.check_permissions(request)
@@ -272,9 +347,27 @@ class BookingAmendmentRequestView(APIView):
                 **values,
             )
         )
+        amendment = BookingAmendment.objects.select_related(
+            'proposed_resource__building__campus'
+        ).get(pk=amendment.pk)
         return Response(
             BookingAmendmentSerializer(amendment).data,
             status=HTTP_201_CREATED,
+        )
+
+
+class BookingAmendmentDetailView(generics.RetrieveAPIView):
+    serializer_class = BookingAmendmentSerializer
+    permission_classes = [IsAuthenticated, HasBookingMembership]
+    lookup_url_kwarg = 'amendment_id'
+
+    def get_queryset(self):
+        booking = get_object_or_404(
+            _scoped_booking_queryset(self.request),
+            pk=self.kwargs['pk'],
+        )
+        return BookingAmendment.objects.filter(booking=booking).select_related(
+            'proposed_resource__building__campus'
         )
 
 

@@ -167,14 +167,43 @@ class InstitutionPermissionTests(TestCase):
             name='Outside University',
             status=Institution.Status.ACTIVE,
         )
+        pending_outsider = Institution.objects.create(
+            name='Pending Outside University',
+            status=Institution.Status.PENDING,
+        )
+        suspended_outsider = Institution.objects.create(
+            name='Suspended Outside University',
+            status=Institution.Status.SUSPENDED,
+        )
+        for target in (outsider, pending_outsider, suspended_outsider):
+            request = self.factory.get(
+                '/api/v1/resources/',
+                HTTP_X_INSTITUTION_ID=str(target.id),
+            )
+            request.user = self.user
+
+            with self.assertRaises(NotFound):
+                get_active_membership(request)
+
+    def test_empty_institution_header_is_normalized(self):
+        single_user = get_user_model().objects.create_user(
+            'single@example.edu',
+            'test-password',
+        )
+        InstitutionMembership.objects.create(
+            user=single_user,
+            institution=self.first,
+            role=InstitutionMembership.Role.STUDENT,
+            status=InstitutionMembership.Status.ACTIVE,
+        )
         request = self.factory.get(
             '/api/v1/resources/',
-            HTTP_X_INSTITUTION_ID=str(outsider.id),
+            HTTP_X_INSTITUTION_ID='   ',
         )
-        request.user = self.user
+        request.user = single_user
 
-        with self.assertRaises(NotFound):
-            get_active_membership(request)
+        resolved = get_active_membership(request)
+        self.assertEqual(resolved.institution_id, self.first.id)
 
     def test_inactive_institutions_are_forbidden_independent_of_membership_status(self):
         request = self.factory.get(
@@ -481,6 +510,90 @@ class InstitutionHierarchyApiTests(TestCase):
         self.assigned_campus.refresh_from_db()
         self.assertEqual(self.assigned_campus.timezone, 'America/New_York')
 
+    def test_campus_timezone_locks_once_operational_records_exist(self):
+        from datetime import timedelta
+        from django.utils import timezone as dj_timezone
+        from apps.bookings.models import Booking, MaintenanceRecord
+        from apps.resources.models import Resource, ResourceType
+
+        self.client.force_authenticate(self.admin)
+        headers = {'HTTP_X_INSTITUTION_ID': str(self.first_institution.id)}
+
+        self.assigned_campus.timezone = 'America/New_York'
+        self.assigned_campus.save(update_fields=['timezone'])
+        changed_before_records = self.client.patch(
+            reverse('campus-detail', args=[self.assigned_campus.id]),
+            {'timezone': 'Africa/Nairobi'},
+            format='json',
+            **headers,
+        )
+        self.assertEqual(changed_before_records.status_code, 200)
+
+        building = Building.objects.create(
+            campus=self.assigned_campus,
+            name='Science Block',
+        )
+        resource_type = ResourceType.objects.create(name='Lecture Hall')
+        resource = Resource.objects.create(
+            building=building,
+            resource_type=resource_type,
+            name='Hall A',
+        )
+        start_at = dj_timezone.now() + timedelta(days=2)
+        Booking.objects.create(
+            resource=resource,
+            requester_membership=self.admin_membership,
+            start_at=start_at,
+            end_at=start_at + timedelta(hours=1),
+            purpose='Lecture',
+        )
+
+        locked_by_booking = self.client.patch(
+            reverse('campus-detail', args=[self.assigned_campus.id]),
+            {'timezone': 'Europe/London'},
+            format='json',
+            **headers,
+        )
+        idempotent_same = self.client.patch(
+            reverse('campus-detail', args=[self.assigned_campus.id]),
+            {'timezone': 'Africa/Nairobi'},
+            format='json',
+            **headers,
+        )
+        self.assertEqual(locked_by_booking.status_code, 400)
+        self.assertIn('timezone', locked_by_booking.data)
+        self.assertEqual(idempotent_same.status_code, 200)
+        self.assigned_campus.refresh_from_db()
+        self.assertEqual(self.assigned_campus.timezone, 'Africa/Nairobi')
+
+        self.unassigned_campus.timezone = 'Africa/Nairobi'
+        self.unassigned_campus.save(update_fields=['timezone'])
+        other_building = Building.objects.create(
+            campus=self.unassigned_campus,
+            name='Annex',
+        )
+        other_resource = Resource.objects.create(
+            building=other_building,
+            resource_type=resource_type,
+            name='Annex Room',
+        )
+        MaintenanceRecord.objects.create(
+            resource=other_resource,
+            issue='AC service',
+            start_at=start_at,
+            end_at=start_at + timedelta(hours=1),
+            created_by=self.admin,
+            _service_write_token=MaintenanceRecord._SERVICE_WRITE_TOKEN,
+        )
+        locked_by_maintenance = self.client.patch(
+            reverse('campus-detail', args=[self.unassigned_campus.id]),
+            {'timezone': 'UTC'},
+            format='json',
+            **headers,
+        )
+        self.assertEqual(locked_by_maintenance.status_code, 400)
+        self.assertIn('timezone', locked_by_maintenance.data)
+
     def test_campus_manager_cannot_create_campus_or_change_server_fields(self):
         self.client.force_authenticate(self.manager)
         headers = {'HTTP_X_INSTITUTION_ID': str(self.first_institution.id)}
@@ -492,13 +605,19 @@ class InstitutionHierarchyApiTests(TestCase):
         )
         update = self.client.patch(
             reverse('campus-detail', args=[self.assigned_campus.id]),
-            {'status': Campus.Status.INACTIVE},
+            {'name': 'Renamed by Manager'},
+            format='json',
+            **headers,
+        )
+        deactivate = self.client.post(
+            reverse('campus-deactivate', args=[self.assigned_campus.id]),
             format='json',
             **headers,
         )
 
         self.assertEqual(create.status_code, 403)
-        self.assertEqual(update.status_code, 400)
+        self.assertEqual(update.status_code, 403)
+        self.assertEqual(deactivate.status_code, 403)
         self.manager_membership.refresh_from_db()
         self.assertEqual(
             self.manager_membership.role,
@@ -506,6 +625,22 @@ class InstitutionHierarchyApiTests(TestCase):
         )
         self.assigned_campus.refresh_from_db()
         self.assertEqual(self.assigned_campus.status, Campus.Status.ACTIVE)
+
+        self.client.force_authenticate(self.admin)
+        admin_status_patch = self.client.patch(
+            reverse('campus-detail', args=[self.assigned_campus.id]),
+            {'status': Campus.Status.INACTIVE},
+            format='json',
+            **headers,
+        )
+        malformed_body = self.client.post(
+            reverse('campus-list'),
+            data=123,
+            format='json',
+            **headers,
+        )
+        self.assertEqual(admin_status_patch.status_code, 400)
+        self.assertEqual(malformed_body.status_code, 400)
 
     def test_optional_campus_codes_allow_blanks_and_reject_duplicates(self):
         self.client.force_authenticate(self.admin)
@@ -1107,6 +1242,26 @@ class InstitutionInvitationApiTests(TestCase):
         self.assertEqual(revoked.status_code, 200, revoked.data)
         self.assertEqual(invitation.status, InstitutionInvitation.Status.REVOKED)
         self.assertEqual(invalidated_preview.status_code, 404)
+
+    def test_student_cannot_post_invalid_invitation_data(self):
+        student = get_user_model().objects.create_user(
+            'invite-student@example.edu',
+            'test-password',
+        )
+        InstitutionMembership.objects.create(
+            user=student,
+            institution=self.institution,
+            role=InstitutionMembership.Role.STUDENT,
+            status=InstitutionMembership.Status.ACTIVE,
+        )
+        self.client.force_authenticate(student)
+        response = self.client.post(
+            reverse('invitation-list'),
+            {},
+            format='json',
+            HTTP_X_INSTITUTION_ID=str(self.institution.id),
+        )
+        self.assertEqual(response.status_code, 403)
 
     def test_expired_invitation_is_marked_and_cannot_be_accepted(self):
         invitation = self._create_invitation(

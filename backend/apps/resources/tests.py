@@ -390,3 +390,38 @@ class ResourceApiTests(TestCase):
 
         with self.assertRaises(DjangoValidationError):
             link.full_clean()
+
+    def test_duplicate_resource_type_and_feature_names_return_400_case_insensitively(self):
+        self.client.force_authenticate(self.admin)
+        headers = self.institution_header()
+        first_type = self.client.post(
+            reverse('resource-type-list'),
+            {'name': 'Innovation Lab'},
+            format='json',
+            **headers,
+        )
+        dup_type = self.client.post(
+            reverse('resource-type-list'),
+            {'name': 'innovation lab'},
+            format='json',
+            **headers,
+        )
+        first_feature = self.client.post(
+            reverse('resource-feature-list'),
+            {'name': 'Smart Board'},
+            format='json',
+            **headers,
+        )
+        dup_feature = self.client.post(
+            reverse('resource-feature-list'),
+            {'name': 'smart board'},
+            format='json',
+            **headers,
+        )
+
+        self.assertEqual(first_type.status_code, 201)
+        self.assertEqual(dup_type.status_code, 400)
+        self.assertIn('name', dup_type.data)
+        self.assertEqual(first_feature.status_code, 201)
+        self.assertEqual(dup_feature.status_code, 400)
+        self.assertIn('name', dup_feature.data)

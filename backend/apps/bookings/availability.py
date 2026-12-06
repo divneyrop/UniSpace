@@ -34,6 +34,7 @@ def assert_resource_available(
     exclude_booking_id=None,
     exclude_maintenance_id=None,
     locked_resources=None,
+    require_lock=True,
     booking_conflict_class=BookingConflict,
     maintenance_conflict_class=BookingConflict,
 ):
@@ -46,11 +47,18 @@ def assert_resource_available(
             {'interval': 'An aware, positive interval is required.'}
         )
 
-    if locked_resources is None:
-        locked_resources = lock_resources_for_availability([resource_id])
-    if str(resource_id) not in locked_resources:
-        raise ValueError('The resource must be locked before checking availability.')
-    resource = locked_resources[str(resource_id)]
+    if require_lock:
+        if locked_resources is None:
+            locked_resources = lock_resources_for_availability([resource_id])
+        if str(resource_id) not in locked_resources:
+            raise ValueError('The resource must be locked before checking availability.')
+        resource = locked_resources[str(resource_id)]
+    else:
+        resource = (
+            locked_resources.get(str(resource_id))
+            if locked_resources is not None
+            else None
+        )
     booking_conflicts = Booking.objects.filter(
         resource_id=resource_id,
         status=Booking.Status.APPROVED,

@@ -4,7 +4,13 @@ from rest_framework.exceptions import NotFound
 from apps.institutions.permissions import can_access_campus, get_active_membership
 from apps.resources.models import Resource
 
-from .models import Booking, BookingAmendment, MaintenanceEvent, MaintenanceRecord
+from .models import (
+    Booking,
+    BookingAmendment,
+    BookingEvent,
+    MaintenanceEvent,
+    MaintenanceRecord,
+)
 
 
 class RejectUnexpectedFieldsMixin:
@@ -172,38 +178,55 @@ class MaintenanceReasonSerializer(
     )
 
 
-class BookingRecordSerializer(serializers.ModelSerializer):
-    institution_id = serializers.UUIDField(
-        source='resource.building.campus.institution_id',
-        read_only=True,
-    )
-    campus_id = serializers.UUIDField(
-        source='resource.building.campus_id',
-        read_only=True,
-    )
+class BookingEventSerializer(serializers.ModelSerializer):
+    actor_id = serializers.UUIDField(read_only=True)
+    actor_email = serializers.EmailField(source='actor.email', read_only=True)
+    actor_name = serializers.SerializerMethodField()
+    amendment_id = serializers.UUIDField(read_only=True)
 
     class Meta:
-        model = Booking
+        model = BookingEvent
         fields = [
             'id',
-            'institution_id',
-            'campus_id',
-            'resource_id',
-            'requester_membership_id',
-            'start_at',
-            'end_at',
-            'purpose',
-            'status',
-            'reviewed_by_id',
-            'reviewed_at',
-            'review_note',
-            'created_at',
-            'updated_at',
+            'event_type',
+            'occurred_at',
+            'actor_id',
+            'actor_email',
+            'actor_name',
+            'amendment_id',
+            'previous_state',
+            'new_state',
+            'changes',
+            'reason',
         ]
         read_only_fields = fields
 
+    def get_actor_name(self, event):
+        return _format_user_name(event.actor)
+
 
 class BookingAmendmentSerializer(serializers.ModelSerializer):
+    proposed_resource_name = serializers.CharField(
+        source='proposed_resource.name',
+        read_only=True,
+    )
+    proposed_building_name = serializers.CharField(
+        source='proposed_resource.building.name',
+        read_only=True,
+    )
+    proposed_campus_id = serializers.UUIDField(
+        source='proposed_resource.building.campus_id',
+        read_only=True,
+    )
+    proposed_campus_name = serializers.CharField(
+        source='proposed_resource.building.campus.name',
+        read_only=True,
+    )
+    proposed_campus_timezone = serializers.CharField(
+        source='proposed_resource.building.campus.timezone',
+        read_only=True,
+    )
+
     class Meta:
         model = BookingAmendment
         fields = [
@@ -211,6 +234,11 @@ class BookingAmendmentSerializer(serializers.ModelSerializer):
             'booking_id',
             'requested_by_membership_id',
             'proposed_resource_id',
+            'proposed_resource_name',
+            'proposed_building_name',
+            'proposed_campus_id',
+            'proposed_campus_name',
+            'proposed_campus_timezone',
             'proposed_start_at',
             'proposed_end_at',
             'proposed_purpose',
@@ -221,6 +249,96 @@ class BookingAmendmentSerializer(serializers.ModelSerializer):
             'created_at',
             'updated_at',
         ]
+        read_only_fields = fields
+
+
+class BookingRecordSerializer(serializers.ModelSerializer):
+    institution_id = serializers.UUIDField(
+        source='resource.building.campus.institution_id',
+        read_only=True,
+    )
+    campus_id = serializers.UUIDField(
+        source='resource.building.campus_id',
+        read_only=True,
+    )
+    campus_name = serializers.CharField(
+        source='resource.building.campus.name',
+        read_only=True,
+    )
+    campus_timezone = serializers.CharField(
+        source='resource.building.campus.timezone',
+        read_only=True,
+    )
+    building_id = serializers.UUIDField(
+        source='resource.building_id',
+        read_only=True,
+    )
+    building_name = serializers.CharField(
+        source='resource.building.name',
+        read_only=True,
+    )
+    resource_name = serializers.CharField(
+        source='resource.name',
+        read_only=True,
+    )
+    resource_status = serializers.CharField(
+        source='resource.status',
+        read_only=True,
+    )
+    requester_email = serializers.EmailField(
+        source='requester_membership.user.email',
+        read_only=True,
+    )
+    requester_name = serializers.SerializerMethodField()
+    reviewed_by_email = serializers.SerializerMethodField()
+    reviewed_by_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Booking
+        fields = [
+            'id',
+            'institution_id',
+            'campus_id',
+            'campus_name',
+            'campus_timezone',
+            'building_id',
+            'building_name',
+            'resource_id',
+            'resource_name',
+            'resource_status',
+            'requester_membership_id',
+            'requester_email',
+            'requester_name',
+            'start_at',
+            'end_at',
+            'purpose',
+            'status',
+            'reviewed_by_id',
+            'reviewed_by_email',
+            'reviewed_by_name',
+            'reviewed_at',
+            'review_note',
+            'created_at',
+            'updated_at',
+        ]
+        read_only_fields = fields
+
+    def get_requester_name(self, booking):
+        return _format_user_name(booking.requester_membership.user)
+
+    def get_reviewed_by_email(self, booking):
+        return booking.reviewed_by.email if booking.reviewed_by else ''
+
+    def get_reviewed_by_name(self, booking):
+        return _format_user_name(booking.reviewed_by)
+
+
+class BookingDetailSerializer(BookingRecordSerializer):
+    events = BookingEventSerializer(many=True, read_only=True)
+    amendments = BookingAmendmentSerializer(many=True, read_only=True)
+
+    class Meta(BookingRecordSerializer.Meta):
+        fields = [*BookingRecordSerializer.Meta.fields, 'events', 'amendments']
         read_only_fields = fields
 
 

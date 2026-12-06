@@ -2,7 +2,7 @@ from django_filters.rest_framework import DjangoFilterBackend
 from django.db.models import OuterRef, Subquery
 from rest_framework import generics
 from rest_framework.filters import OrderingFilter, SearchFilter
-from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.permissions import AllowAny, BasePermission, IsAuthenticated
 from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -27,6 +27,7 @@ from .permissions import (
     CanManageCampusAssignments,
     CanManageCampuses,
     CanManageCampusResources,
+    CanManageInstitutionCatalog,
     get_active_membership,
 )
 from .serializers import (
@@ -64,7 +65,7 @@ class CampusDetailView(
 ):
     queryset = Campus.objects.select_related('institution')
     serializer_class = CampusSerializer
-    permission_classes = [IsAuthenticated, CanManageCampusResources]
+    permission_classes = [IsAuthenticated, CanManageInstitutionCatalog]
     campus_lookup = 'pk'
 
 
@@ -75,7 +76,7 @@ class CampusStatusActionView(
 ):
     queryset = Campus.objects.select_related('institution')
     serializer_class = CampusSerializer
-    permission_classes = [IsAuthenticated, CanManageCampusResources]
+    permission_classes = [IsAuthenticated, CanManageInstitutionCatalog]
     campus_lookup = 'pk'
 
 
@@ -209,9 +210,18 @@ def _invitation_queryset_for_request(request):
     ).prefetch_related('campuses')
 
 
+class CanManageInvitations(BasePermission):
+    def has_permission(self, request, view):
+        membership = get_active_membership(request)
+        return membership.role in (
+            InstitutionMembership.Role.INSTITUTION_ADMIN,
+            InstitutionMembership.Role.CAMPUS_MANAGER,
+        )
+
+
 class InstitutionInvitationListCreateView(generics.ListCreateAPIView):
     serializer_class = InstitutionInvitationSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, CanManageInvitations]
 
     def get_queryset(self):
         return _invitation_queryset_for_request(self.request)

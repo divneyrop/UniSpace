@@ -291,6 +291,8 @@ def _transition_maintenance(
     event_type,
     reason='',
     resolution=None,
+    require_active_resource=True,
+    check_availability=True,
 ):
     record = _get_maintenance(maintenance_id, for_update=True)
     allowed_transitions = MaintenanceRecord.ALLOWED_TRANSITIONS.get(
@@ -304,14 +306,16 @@ def _transition_maintenance(
     locked_resources = lock_resources_for_availability([record.resource_id])
     resource = locked_resources[str(record.resource_id)]
     _actor_membership(actor, resource)
-    _ensure_resource_available_for_maintenance(resource)
+    if require_active_resource:
+        _ensure_resource_available_for_maintenance(resource)
     reason = _validate_reason(reason)
-    _check_availability(
-        resource,
-        record.start_at,
-        record.end_at,
-        exclude_maintenance_id=record.pk,
-    )
+    if check_availability:
+        _check_availability(
+            resource,
+            record.start_at,
+            record.end_at,
+            exclude_maintenance_id=record.pk,
+        )
 
     previous_state = _maintenance_state(record)
     record.status = target_status
@@ -349,6 +353,8 @@ def complete_maintenance(*, actor, maintenance_id, reason=''):
         event_type=MaintenanceEvent.Type.MAINTENANCE_COMPLETED,
         reason=reason,
         resolution=reason.strip() if isinstance(reason, str) else '',
+        require_active_resource=False,
+        check_availability=False,
     )
 
 
@@ -360,4 +366,6 @@ def cancel_maintenance(*, actor, maintenance_id, reason=''):
         target_status=MaintenanceRecord.Status.CANCELLED,
         event_type=MaintenanceEvent.Type.MAINTENANCE_CANCELLED,
         reason=reason,
+        require_active_resource=False,
+        check_availability=False,
     )
