@@ -465,10 +465,15 @@ Proposed but Not Approved:
 Audited against `MVP TDD.md`, the ADR and this handoff. Every row is absent
 from repository code unless stated otherwise. Ordered by frontend dependency.
 
-Drafted implementation tickets: `docs/tickets/BE-007-institution-settings-api.md`
-(GAP-001) and
-`docs/tickets/BE-008-membership-administration-and-audit-events.md`
-(GAP-002, GAP-008).
+Drafted implementation tickets (all under `docs/tickets/`):
+`BE-007-institution-settings-api.md` (GAP-001),
+`BE-008-membership-administration-and-audit-events.md` (GAP-002, GAP-008),
+`BE-009-in-app-notifications.md` (GAP-003),
+`BE-010-email-delivery-pipeline.md` (GAP-004),
+`BE-011-analytics-and-reporting.md` (GAP-005),
+`BE-012-password-reset-and-auth-throttling.md` (GAP-006, GAP-007),
+`BE-013-availability-aware-discovery.md` (GAP-009) and
+`BE-014-deployment-hardening.md` (GAP-010, GAP-011).
 
 | ID | Missing capability | Reference | Severity | Frontend dependency |
 |---|---|---|---|---|
@@ -476,7 +481,7 @@ Drafted implementation tickets: `docs/tickets/BE-007-institution-settings-api.md
 | GAP-002 | Membership administration is list-only. `/api/v1/memberships/` is a `ListAPIView`; no detail, role change, suspend/reactivate or removal endpoint, and no membership audit. | TDD 6.3, 15.4 | High | User management beyond invitations; campus manager assignment depends on existing list |
 | GAP-003 | Notifications are absent. `apps/notifications` has no model, migration, serializer or route, and booking/maintenance services create no notification records. | TDD 10, 12.2 | High | Notification centre and booking-status feedback |
 | GAP-004 | Email delivery is unconfigured. Settings read only `EMAIL_BACKEND` and `DEFAULT_FROM_EMAIL`; `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` from TDD 17.2 are not wired, provider decision D-16 is open, and invitation mail uses the console backend with no delivery status or retry. | TDD 10.3, 17.2 | High (deployment) | Notification and invitation delivery |
-| GAP-005 | Analytics are absent. `apps/analytics` is a stub with no aggregation queries, endpoints or tenant/campus scoping tests; D-14 (utilisation denominator, peak-period definition) is unresolved. | TDD 11, 12.2, D-14 | Medium | Utilisation and activity dashboards |
+| GAP-005 | Analytics are absent. `apps/analytics` is a stub with no aggregation queries, endpoints or tenant/campus scoping tests. D-14 is deferred: v1 reports booked hours and counts only, with no utilisation percentage until opening-hour calendars exist. | TDD 11, 12.2, D-14 | Medium | Activity and utilisation-report dashboards |
 | GAP-006 | Password reset is absent. No `/api/v1/auth/password-reset/` or confirmation endpoints; TDD 6.4 and D-17 require a time-limited email reset before production, expressly deferred from the login slice. | TDD 6.4, D-17 | High (release) | Sign-in recovery; no current screen |
 | GAP-007 | Login throttling is absent. `REST_FRAMEWORK` defines no throttle classes, although TDD 15.1 requires rate limiting for login and password reset. | TDD 15.1 | Medium | None (security) |
 | GAP-008 | No generic audit trail. `BookingEvent`, `MaintenanceEvent` and `InstitutionInvitationEvent` exist, but membership, resource, campus and institution changes raise no `AuditEvent`. | TDD 7.2, 15.1 | Medium | Admin activity history; pairs with GAP-002 |
@@ -508,8 +513,8 @@ Performance Concerns:
 | DEC-001 | Which exact statuses block resource time? | Overlap policy and exclusion constraint | Architect | Resolved: approved only |
 | DEC-002 | What status response applies to pending/suspended institutions? | API consistency and security | Architect | Resolved: 403 |
 | DEC-003 | Can institution/campus booking policies loosen platform caps? | Booking validation policy | Architect | Resolved: no |
-| DEC-004 | Which utilisation denominator and peak-period definition apply (TDD D-14)? | Analytics metric definitions and tests | Architect | Open |
-| DEC-005 | Which email provider and delivery strategy applies for v1 (TDD D-16)? | Notification delivery, GAP-004 | Architect | Open |
+| DEC-004 | Which utilisation denominator and peak-period definition apply (TDD D-14)? | Analytics metric definitions and tests | Architect | Deferred: v1 reports booked hours and counts only; utilisation awaits opening-hour calendars |
+| DEC-005 | Which email provider and delivery strategy applies for v1 (TDD D-16)? | Notification delivery, GAP-004 | Architect | Resolved: provider-agnostic SMTP; synchronous send after commit with recorded delivery and command-driven retry |
 
 The BE-005 booking and availability API contract is implemented as specified
 in the approved ticket.
@@ -554,9 +559,10 @@ Implement the section 8.1 gaps in dependency order:
 1. GAP-001 (`docs/tickets/BE-007-institution-settings-api.md`): institution settings read/update API and serializer validation against the platform caps, then wire the Institution settings screen.
 2. GAP-002/GAP-008 (`docs/tickets/BE-008-membership-administration-and-audit-events.md`): membership administration (detail, role change under invitation authority rules, suspend/reactivate) with immutable audit events.
 3. Booking approval queue screen against the existing `/api/v1/bookings/?status=pending/` list and approve/reject actions; no new endpoints required.
-4. GAP-003/GAP-004 notification persistence, in-app API and post-commit email delivery for booking and maintenance lifecycle events (after DEC-005).
-5. GAP-005 analytics queries and endpoints once DEC-004 confirms the metric definitions.
-6. Release hardening before onboarding: GAP-006 password reset, GAP-007 throttling, GAP-009 discovery filter, GAP-010 health endpoint, GAP-011 production settings.
+4. GAP-003/GAP-004 (`docs/tickets/BE-009-in-app-notifications.md`, `BE-010-email-delivery-pipeline.md`): notification persistence, in-app API and post-commit email delivery for booking lifecycle events (after DEC-005).
+5. GAP-005 (`docs/tickets/BE-011-analytics-and-reporting.md`): booked-hours/counts, most/least-used, peak-period and campus reports; utilisation percentage deferred with D-14.
+6. GAP-009 (`docs/tickets/BE-013-availability-aware-discovery.md`): availability filter on resource discovery.
+7. Release hardening: GAP-006/GAP-007 (`BE-012-password-reset-and-auth-throttling.md`) and GAP-010/GAP-011 (`BE-014-deployment-hardening.md`).
 
 ---
 

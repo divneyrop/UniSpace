@@ -1315,6 +1315,12 @@ Use Django ORM aggregation and database queries initially. Add indexes
 and inspect query plans for expensive reports. Cache only after
 measurement demonstrates a need.
 
+**MVP v1 reporting decision (2026-12-06):** the first release reports approved
+booking counts, booked hours, most/least-used resources, peak periods and
+campus activity only. The utilisation percentage is deferred because no
+opening-hour, closure or holiday calendars exist to define available hours;
+D-14's denominator question is postponed, not answered, until that phase.
+
 ------------------------------------------------------------------------
 
 ## 12. REST API design

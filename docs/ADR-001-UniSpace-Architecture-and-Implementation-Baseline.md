@@ -304,9 +304,10 @@ Not implemented (ordered gap register in `STATUS.md` section 8.1):
 No new architectural decisions are required for the implemented BE-005
 booking API. Future API additions must preserve the tenant scoping,
 domain-service, and shared availability-locking boundaries above. Two
-product/operational decisions still gate the remaining MVP backend:
-utilisation and peak-period definitions (TDD D-14) and the email provider and
-delivery strategy (TDD D-16).
+product/operational decisions are now settled: the first release reports booked
+hours and counts rather than a utilisation percentage until opening-hour
+calendars exist (TDD D-14 deferred), and email uses provider-agnostic SMTP with
+recorded delivery and command-driven retry (TDD D-16).
 
 ## References
 
