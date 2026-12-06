@@ -996,10 +996,16 @@ a high-risk area.
 ```
 
 For MVP v1, pending requests may be approved, rejected, or cancelled.
-Approved bookings may be cancelled before their start time. Do not
-automatically transition an elapsed booking to `completed`; it may remain
-`approved` as a historical record. A manual completion action is not
-required for v1.
+Approved bookings may be cancelled before their start time. Nothing
+automatically transitions an elapsed booking to `completed`; without action it
+remains `approved` as a historical record.
+
+A manual completion action is implemented and exposed as
+`POST /bookings/{id}/complete/`. It is reviewer-only (Institution Admin
+anywhere in the institution, Campus Manager within assigned campuses), applies
+only while the booking is `approved` and only at or after `end_at`, locks the
+shared Resource row, and records a `booking_completed` event. No background
+job marks bookings completed.
 
 ### 9.2 Confirmed time and tenant semantics
 
@@ -1378,7 +1384,9 @@ serializers and tests.
                                       `POST /bookings/{id}/cancel/`
 
   Booking review                      `POST /bookings/{id}/approve/`, `POST /bookings/{id}/reject/`
-                                      (rejection requires a reason)
+                                      (rejection requires a reason),
+                                      `POST /bookings/{id}/complete/` (reviewer-only,
+                                      only after `end_at`)
 
   Approved-booking amendments         `POST /bookings/{id}/amendments/`,
                                       `POST /bookings/{id}/amendments/{amendment_id}/approve/`,
@@ -1397,6 +1405,8 @@ serializers and tests.
   Analytics                           `GET /analytics/overview/`, `GET /analytics/utilisation/`,
                                       `GET /analytics/resources/`, `GET /analytics/peak-periods/`,
                                       `GET /analytics/campuses/`
+
+  Booking history                     `GET /bookings/{id}/events/`
   -------------------------------------------------------------------------------------------------
 
 Maintenance route structure, filters, detail event history, and
@@ -1410,6 +1420,15 @@ campus access before pagination. Requesters see their own bookings, while
 Institution Admins and assigned Campus Managers may review within scope.
 Availability reports free only when neither approved bookings nor blocking
 maintenance overlaps the requested interval.
+
+The requester frontend (`frontend/src/bookings/BookingWorkspace.jsx`) is
+implemented against these routes: active-resource catalog, availability check,
+submission, pending-request edits, reasoned cancellation, status filtering,
+pagination and booking history, with campus-local time input and display.
+Reviewer approvals, approved-booking amendments and the booking event timeline
+are not yet rendered in the frontend. Completion
+(`POST /bookings/{id}/complete/`) requires an `approved` booking whose `end_at`
+has passed and records a `booking_completed` event.
 
 ### 12.3 HTTP status guidance
 
@@ -2136,8 +2155,9 @@ The following starting decisions are confirmed for the first implementation:
   hours, holiday calendars, and special operating-day rules are also
   deferred.
 -   **History:** Do not run a background job to mark bookings completed
-  in v1. Past approved bookings may remain approved as historical
-  records.
+  in v1. Elapsed approved bookings remain approved unless a reviewer uses
+  the manual completion action. Completion is reviewer-only, allowed only at
+  or after `end_at`, and records a `booking_completed` event.
 -   **Limits:** Platform maximum duration is 4 hours and platform
   maximum advance window is 60 days. Institution and campus policies
   may tighten these limits but may never loosen them; the strictest

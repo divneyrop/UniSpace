@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-05
+- Last reconciled: 2026-12-06 (branch HEAD `125a219`; documentation only)
 - Scope: MVP architecture and implemented baseline
 
 ## Context
@@ -165,6 +166,8 @@ checks are supplementary. They must not replace database enforcement.
 
 Pending requests do not reserve availability. Approved bookings reserve
 availability. Cancelled bookings stop blocking availability immediately.
+Completed bookings no longer satisfy the approved-only exclusion predicate and
+therefore do not block availability.
 
 Approved booking amendments preserve the original approved booking slot
 until the amendment is approved.
@@ -184,7 +187,13 @@ The booking implementation must use explicit action endpoints for:
 - Approval.
 - Rejection.
 - Cancellation.
+- Manual completion of an approved booking at or after its end time.
 - Amendment approval or rejection where applicable.
+
+Completion is reviewer-only (Institution Admin institution-wide, Campus
+Manager within assigned campuses), applies only to `approved` bookings whose
+`end_at` has passed, records an immutable `booking_completed` event, locks the
+shared Resource row, and is never performed by a background job.
 
 Ordinary create/update APIs must not allow clients to set approved,
 rejected, completed or reviewer fields.
@@ -216,7 +225,10 @@ The frontend will provide role-aware:
 - Institution, campus and building management.
 - Resource discovery and management.
 - Invitation management and acceptance.
-- Booking workflows in later implementation.
+- Requester booking workflows: request, availability check, pending edit,
+  cancellation and history (implemented).
+- Reviewer booking approvals, approved-booking amendments, booking event
+  history and institution settings screens (not yet implemented).
 - Notification and analytics views in later implementation.
 
 Frontend navigation and permissions must mirror backend authorization,
@@ -275,8 +287,9 @@ Implemented and supported by repository code:
   exclusion constraint.
 - Transactional booking creation, pending edits, approval, rejection,
   cancellation and amendment services with immutable booking events.
-- Tenant- and campus-scoped booking and availability REST APIs that delegate
-  lifecycle operations to those services and reject protected client fields.
+- Tenant- and campus-scoped booking, availability and booking-event REST APIs
+  that delegate lifecycle operations to those services, expose the reviewer-only
+  completion action, and reject protected client fields.
 - Maintenance scheduling, rescheduling, explicit lifecycle services,
   tenant-scoped API actions (with filtering, detail event history, and
   `campus_timezone_not_configured` validation), and immutable maintenance events.
@@ -284,9 +297,13 @@ Implemented and supported by repository code:
   verification for booking-versus-maintenance operations.
 - Shared X-Institution-ID tenant resolution.
 - Institution, campus, building and resource APIs.
-- Resource, invitation, and maintenance frontend workflows (Bootstrap 5 + Vitest
-  component tests).
-- Migration structure, SQLite application tests, and 131 PostgreSQL tests.
+- Resource, invitation, maintenance and requester booking frontend workflows
+  (Bootstrap 5 + Vitest component tests).
+- Migration structure including `bookings/0004` for the `booking_completed`
+  event type, SQLite application tests, and a recorded 131-case PostgreSQL run
+  from 2026-12-05. The current suites define 141 backend cases and 19 frontend
+  cases; they have not been re-run since the requester-booking (`230e0e4`) and
+  completion (`d54822b`) commits.
 
 Not implemented:
 
