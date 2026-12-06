@@ -447,6 +447,28 @@ class MaintenanceServiceTests(MaintenanceFixturesMixin, TestCase):
             MaintenanceRecord.Status.SCHEDULED,
         )
 
+    def test_maintenance_can_complete_and_cancel_after_resource_deactivation(self):
+        first_start, first_end = self.interval(days=2)
+        second_start, second_end = self.interval(days=3)
+        first = self.create_maintenance(start_at=first_start, end_at=first_end)
+        second = self.create_maintenance(start_at=second_start, end_at=second_end)
+        self.resource.status = Resource.Status.INACTIVE
+        self.resource.save(update_fields=['status'])
+
+        completed = complete_maintenance(
+            actor=self.admin,
+            maintenance_id=first.pk,
+            reason='Finished after deactivation',
+        )
+        cancelled = cancel_maintenance(
+            actor=self.admin,
+            maintenance_id=second.pk,
+            reason='Cancelled after deactivation',
+        )
+
+        self.assertEqual(completed.status, MaintenanceRecord.Status.COMPLETED)
+        self.assertEqual(cancelled.status, MaintenanceRecord.Status.CANCELLED)
+
     def test_failed_event_write_rolls_back_create_and_transition(self):
         start_at, end_at = self.interval()
         with patch(

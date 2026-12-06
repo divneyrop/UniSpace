@@ -337,6 +337,7 @@ class BookingEvent(models.Model):
         BOOKING_APPROVED = 'booking_approved', 'Booking approved'
         BOOKING_REJECTED = 'booking_rejected', 'Booking rejected'
         BOOKING_CANCELLED = 'booking_cancelled', 'Booking cancelled'
+        BOOKING_COMPLETED = 'booking_completed', 'Booking completed'
         AMENDMENT_REQUESTED = 'amendment_requested', 'Amendment requested'
         AMENDMENT_APPROVED = 'amendment_approved', 'Amendment approved'
         AMENDMENT_REJECTED = 'amendment_rejected', 'Amendment rejected'

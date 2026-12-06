@@ -167,14 +167,43 @@ class InstitutionPermissionTests(TestCase):
             name='Outside University',
             status=Institution.Status.ACTIVE,
         )
+        pending_outsider = Institution.objects.create(
+            name='Pending Outside University',
+            status=Institution.Status.PENDING,
+        )
+        suspended_outsider = Institution.objects.create(
+            name='Suspended Outside University',
+            status=Institution.Status.SUSPENDED,
+        )
+        for target in (outsider, pending_outsider, suspended_outsider):
+            request = self.factory.get(
+                '/api/v1/resources/',
+                HTTP_X_INSTITUTION_ID=str(target.id),
+            )
+            request.user = self.user
+
+            with self.assertRaises(NotFound):
+                get_active_membership(request)
+
+    def test_empty_institution_header_is_normalized(self):
+        single_user = get_user_model().objects.create_user(
+            'single@example.edu',
+            'test-password',
+        )
+        InstitutionMembership.objects.create(
+            user=single_user,
+            institution=self.first,
+            role=InstitutionMembership.Role.STUDENT,
+            status=InstitutionMembership.Status.ACTIVE,
+        )
         request = self.factory.get(
             '/api/v1/resources/',
-            HTTP_X_INSTITUTION_ID=str(outsider.id),
+            HTTP_X_INSTITUTION_ID='   ',
         )
-        request.user = self.user
+        request.user = single_user
 
-        with self.assertRaises(NotFound):
-            get_active_membership(request)
+        resolved = get_active_membership(request)
+        self.assertEqual(resolved.institution_id, self.first.id)
 
     def test_inactive_institutions_are_forbidden_independent_of_membership_status(self):
         request = self.factory.get(
@@ -492,13 +521,19 @@ class InstitutionHierarchyApiTests(TestCase):
         )
         update = self.client.patch(
             reverse('campus-detail', args=[self.assigned_campus.id]),
-            {'status': Campus.Status.INACTIVE},
+            {'name': 'Renamed by Manager'},
+            format='json',
+            **headers,
+        )
+        deactivate = self.client.post(
+            reverse('campus-deactivate', args=[self.assigned_campus.id]),
             format='json',
             **headers,
         )
 
         self.assertEqual(create.status_code, 403)
-        self.assertEqual(update.status_code, 400)
+        self.assertEqual(update.status_code, 403)
+        self.assertEqual(deactivate.status_code, 403)
         self.manager_membership.refresh_from_db()
         self.assertEqual(
             self.manager_membership.role,
@@ -506,6 +541,22 @@ class InstitutionHierarchyApiTests(TestCase):
         )
         self.assigned_campus.refresh_from_db()
         self.assertEqual(self.assigned_campus.status, Campus.Status.ACTIVE)
+
+        self.client.force_authenticate(self.admin)
+        admin_status_patch = self.client.patch(
+            reverse('campus-detail', args=[self.assigned_campus.id]),
+            {'status': Campus.Status.INACTIVE},
+            format='json',
+            **headers,
+        )
+        malformed_body = self.client.post(
+            reverse('campus-list'),
+            data=123,
+            format='json',
+            **headers,
+        )
+        self.assertEqual(admin_status_patch.status_code, 400)
+        self.assertEqual(malformed_body.status_code, 400)
 
     def test_optional_campus_codes_allow_blanks_and_reject_duplicates(self):
         self.client.force_authenticate(self.admin)
@@ -1107,6 +1158,26 @@ class InstitutionInvitationApiTests(TestCase):
         self.assertEqual(revoked.status_code, 200, revoked.data)
         self.assertEqual(invitation.status, InstitutionInvitation.Status.REVOKED)
         self.assertEqual(invalidated_preview.status_code, 404)
+
+    def test_student_cannot_post_invalid_invitation_data(self):
+        student = get_user_model().objects.create_user(
+            'invite-student@example.edu',
+            'test-password',
+        )
+        InstitutionMembership.objects.create(
+            user=student,
+            institution=self.institution,
+            role=InstitutionMembership.Role.STUDENT,
+            status=InstitutionMembership.Status.ACTIVE,
+        )
+        self.client.force_authenticate(student)
+        response = self.client.post(
+            reverse('invitation-list'),
+            {},
+            format='json',
+            HTTP_X_INSTITUTION_ID=str(self.institution.id),
+        )
+        self.assertEqual(response.status_code, 403)
 
     def test_expired_invitation_is_marked_and_cannot_be_accepted(self):
         invitation = self._create_invitation(
