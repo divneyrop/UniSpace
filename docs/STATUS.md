@@ -465,6 +465,11 @@ Proposed but Not Approved:
 Audited against `MVP TDD.md`, the ADR and this handoff. Every row is absent
 from repository code unless stated otherwise. Ordered by frontend dependency.
 
+Drafted implementation tickets: `docs/tickets/BE-007-institution-settings-api.md`
+(GAP-001) and
+`docs/tickets/BE-008-membership-administration-and-audit-events.md`
+(GAP-002, GAP-008).
+
 | ID | Missing capability | Reference | Severity | Frontend dependency |
 |---|---|---|---|---|
 | GAP-001 | No institution settings API. `Institution` has no serializer, `GET/PATCH /api/v1/institutions/` and `/institutions/{id}/` do not exist; name, email, phone and booking caps are editable only in Django Admin. | TDD 5.4, 12.2 | High | Institution settings screen; admin visibility of booking caps |
@@ -546,8 +551,8 @@ Tests Executed:
 
 Immediate Next Task:
 Implement the section 8.1 gaps in dependency order:
-1. GAP-001 institution settings read/update API and serializer validation against the platform caps, then wire the Institution settings screen.
-2. GAP-002 membership administration (detail, role change under invitation authority rules, suspend/reactivate) with GAP-008 audit events.
+1. GAP-001 (`docs/tickets/BE-007-institution-settings-api.md`): institution settings read/update API and serializer validation against the platform caps, then wire the Institution settings screen.
+2. GAP-002/GAP-008 (`docs/tickets/BE-008-membership-administration-and-audit-events.md`): membership administration (detail, role change under invitation authority rules, suspend/reactivate) with immutable audit events.
 3. Booking approval queue screen against the existing `/api/v1/bookings/?status=pending/` list and approve/reject actions; no new endpoints required.
 4. GAP-003/GAP-004 notification persistence, in-app API and post-commit email delivery for booking and maintenance lifecycle events (after DEC-005).
 5. GAP-005 analytics queries and endpoints once DEC-004 confirms the metric definitions.
