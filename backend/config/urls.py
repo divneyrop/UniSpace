@@ -16,9 +16,15 @@ Including another URLconf
 """
 from django.contrib import admin
 from django.urls import include, path
-from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
+from rest_framework_simplejwt.views import TokenRefreshView
 
-from apps.accounts.views import LogoutView, UserMeView
+from apps.accounts.views import (
+    LogoutView,
+    PasswordResetConfirmView,
+    PasswordResetRequestView,
+    ThrottledTokenObtainPairView,
+    UserMeView,
+)
 
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -27,8 +33,22 @@ urlpatterns = [
     path('api/v1/', include('apps.bookings.urls')),
     path('api/v1/', include('apps.notifications.urls')),
     path('api/v1/', include('apps.analytics.urls')),
-    path('api/v1/auth/token/', TokenObtainPairView.as_view(), name='token_obtain_pair'),
+    path(
+        'api/v1/auth/token/',
+        ThrottledTokenObtainPairView.as_view(),
+        name='token_obtain_pair',
+    ),
     path('api/v1/auth/token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
+    path(
+        'api/v1/auth/password-reset/',
+        PasswordResetRequestView.as_view(),
+        name='password_reset_request',
+    ),
+    path(
+        'api/v1/auth/password-reset/confirm/',
+        PasswordResetConfirmView.as_view(),
+        name='password_reset_confirm',
+    ),
     path('api/v1/auth/logout/', LogoutView.as_view(), name='token_logout'),
     path('api/v1/users/me/', UserMeView.as_view(), name='user_me'),
 ]

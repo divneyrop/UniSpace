@@ -4,10 +4,10 @@
 > ChatGPT (Principal Architect), VS Code (Builder), and Claude
 > (Reviewer / Technical Mentor).
 
-Last Updated: 2026-12-06 16:40 UTC
-Updated By: Buffy (BE-011 analytics and reporting)
+Last Updated: 2026-12-06 17:25 UTC
+Updated By: Buffy (BE-012 password reset and authentication throttling)
 Current Branch: dev
-Latest Commit: a297271 (before BE-011)
+Latest Commit: 79fc3e3 (before BE-012)
 Overall Project Status: In Progress
 
 ---
@@ -97,10 +97,7 @@ In Progress:
   `App.jsx`; the backend gaps recorded in section 8.1 must land first.
 
 Not Started:
-- Notifications and notification delivery.
-- Analytics and utilisation reporting.
-- Password reset, login throttling and generic audit events (release items in
-  section 8.1).
+- Generic audit events and membership administration (BE-008, section 8.1).
 - QR, M-Pesa, AI, real-time updates and exam scheduling.
 
 Blocked:
@@ -184,7 +181,9 @@ This section describes what actually exists in the repository.
 ## Backend
 
 Django Apps:
-- accounts: custom user model and JWT login, logout and account-context APIs.
+- accounts: custom user model, JWT login, logout and account-context APIs,
+  non-enumerating password reset, and scoped login/reset throttling backed by
+  the shared database cache.
 - institutions: institution hierarchy, memberships, campus assignments,
   campus/building management and invitations.
 - resources: resource types, features and tenant-scoped resource management.
@@ -221,6 +220,13 @@ Implemented API Endpoints:
 - POST /api/v1/auth/token/: JWT login.
 - POST /api/v1/auth/token/refresh/: refresh JWT.
 - POST /api/v1/auth/logout/: blacklist refresh JWT.
+- POST /api/v1/auth/password-reset/ and /auth/password-reset/confirm/:
+  generic non-enumerating reset request and single-use token confirmation.
+  Login and both reset endpoints are scoped-throttled (`auth_login`
+  10/min, `auth_password_reset` 5/hour, `auth_password_reset_confirm`
+  10/hour by default, environment-configurable) and return 429 with
+  Retry-After; a missing cache table returns 503
+  `throttle_cache_unavailable`.
 - GET /api/v1/users/me/: account, memberships and active institutional context.
 - CRUD and activate/deactivate endpoints for /api/v1/campuses/.
 - Campus responses include the nullable `timezone`; only Institution
@@ -371,6 +377,11 @@ Important Constraints:
 Extensions:
 - `btree_gist` installed by `bookings.0001_initial`.
 
+Cache Table:
+- `unispace_throttle_cache` backs `DatabaseCache` for authentication
+  throttling. It is created by `python manage.py createcachetable`, not by a
+  migration, and must be created in every environment before serving traffic.
+
 Known Schema Issues:
 - The analytics app is intentionally model-free, so it has no migrations.
 
@@ -390,10 +401,15 @@ Data Migration Risks:
 Last Test Run: 2026-12-06
 
 Backend:
-- PostgreSQL: 159 tests passed on 2026-12-06 across the ten explicit
-  app/module labels, including 12 in-app notification tests and 7 email
-  delivery tests (`apps.notifications.test_notifications`,
-  `apps.notifications.test_email_delivery`).
+- PostgreSQL: 193 tests passed on 2026-12-06 across thirteen explicit
+  app/module labels, including 12 in-app notification tests, 7 email delivery
+  tests, 21 analytics tests (`apps.analytics.test_metric_definitions`,
+  `apps.analytics.test_analytics_api`) and 13 password reset/throttling tests
+  (`apps.accounts.test_password_reset`). `manage.py check` is clean.
+- Authentication throttling is verified against the database cache table: the
+  test runner runs `createcachetable` after creating the test database, so the
+  configured production backend is exercised rather than an in-memory
+  substitute.
 - Booking exclusion behavior and migration were verified on PostgreSQL.
 - PostgreSQL booking-approval versus maintenance-scheduling concurrency
   verification remains in the regression suite and uses independent worker
@@ -516,7 +532,10 @@ raise notifications after commit, and each notification produces an
 BE-011: the four read-only analytics endpoints report approved counts, clipped
 booked hours, most/least-used resources, campus-local peak periods and campus
 activity, with pending demand reported separately and the utilisation
-percentage left deferred under D-14. The remaining GAP rows are still open.
+percentage left deferred under D-14. GAP-006 and GAP-007 are implemented by
+BE-012: non-enumerating password reset with single-use tokens, plus scoped
+login/reset throttling shared through the database cache. The remaining GAP
+rows are still open.
 
 Technical Debt:
 - Add a repeatable PostgreSQL verification service/configuration for CI.
@@ -558,11 +577,11 @@ Title: Frontend Allocation-Register Identity, Responsive Review & Backend Gap Re
 
 Status:
 Frontend identity (commits `11a0143`, `d6d1851`) implemented and pushed to
-`dev`. BE-009 (GAP-003), BE-010 (GAP-004) and BE-011 (GAP-005) are implemented
-and tested on PostgreSQL. The remaining backend slices are institution
-settings (GAP-001) plus membership administration (GAP-002, GAP-008), then
-release hardening (GAP-006/GAP-007, GAP-010/GAP-011) and the discovery filter
-(GAP-009).
+`dev`. BE-009 (GAP-003), BE-010 (GAP-004), BE-011 (GAP-005) and BE-012
+(GAP-006, GAP-007) are implemented and tested on PostgreSQL. The remaining
+backend slices are institution settings (GAP-001) plus membership
+administration (GAP-002, GAP-008), then deployment hardening (GAP-010,
+GAP-011) and the discovery filter (GAP-009).
 
 # 11. LAST COMPLETED TASK
 
@@ -593,7 +612,8 @@ Implement the section 8.1 gaps in dependency order:
 4. GAP-003/GAP-004 (`docs/tickets/BE-009-in-app-notifications.md`, `BE-010-email-delivery-pipeline.md`): DONE - notification persistence, in-app API and post-commit email delivery for booking lifecycle events, with the `send_pending_emails` retry command.
 5. GAP-005 (`docs/tickets/BE-011-analytics-and-reporting.md`): DONE - booked-hours/counts, most/least-used, peak-period and campus reports behind `/api/v1/analytics/`; utilisation percentage deferred with D-14.
 6. GAP-009 (`docs/tickets/BE-013-availability-aware-discovery.md`): availability filter on resource discovery.
-7. Release hardening: GAP-006/GAP-007 (`BE-012-password-reset-and-auth-throttling.md`) and GAP-010/GAP-011 (`BE-014-deployment-hardening.md`).
+7. GAP-006/GAP-007 (`BE-012-password-reset-and-auth-throttling.md`): DONE - non-enumerating password reset with single-use tokens and scoped login/reset throttling over the database cache; run `createcachetable` per environment.
+8. Release hardening: GAP-010/GAP-011 (`BE-014-deployment-hardening.md`).
 
 ---
 
@@ -605,6 +625,14 @@ Important Context:
   do not prove the PostgreSQL exclusion constraint.
 
 Recent Changes:
+- Implemented BE-012 (password reset and authentication throttling):
+  non-enumerating reset request/confirm endpoints, single-use time-limited
+  tokens with `invalid_password_reset` errors, scoped `auth_login`,
+  `auth_password_reset` and `auth_password_reset_confirm` throttles read from
+  environment-configurable settings, `DatabaseCache` on
+  `unispace_throttle_cache`, and a clear 503 `throttle_cache_unavailable`
+  configuration error. Added 13 tests
+  (`apps.accounts.test_password_reset`); backend suite: 193 passed.
 - Implemented BE-011 (analytics and reporting): four read-only `/api/v1/analytics/`
   endpoints with window/filter validation, campus-local peak buckets, clipped
   booked hours, ordering/limit support and no utilisation percentage. Added 21

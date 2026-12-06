@@ -153,6 +153,32 @@ INVITATION_EXPIRY_DAYS = int(os.environ.get('INVITATION_EXPIRY_DAYS', '7'))
 if INVITATION_EXPIRY_DAYS < 1:
     raise ImproperlyConfigured('INVITATION_EXPIRY_DAYS must be at least 1.')
 
+PASSWORD_RESET_TIMEOUT = int(os.environ.get('PASSWORD_RESET_TIMEOUT', '3600'))
+if PASSWORD_RESET_TIMEOUT < 60:
+    raise ImproperlyConfigured('PASSWORD_RESET_TIMEOUT must be at least 60 seconds.')
+
+# Authentication throttling uses Django's database cache so counters are shared
+# by every worker process. Run `python manage.py createcachetable` before
+# serving traffic; the table is not created by a migration.
+CACHES = {
+    'default': {
+        'BACKEND': 'django.core.cache.backends.db.DatabaseCache',
+        'LOCATION': 'unispace_throttle_cache',
+    }
+}
+
+AUTH_THROTTLE_RATES = {
+    'auth_login': os.environ.get('AUTH_LOGIN_THROTTLE_RATE', '10/min').strip(),
+    'auth_password_reset': os.environ.get(
+        'AUTH_PASSWORD_RESET_THROTTLE_RATE', '5/hour'
+    ).strip(),
+    'auth_password_reset_confirm': os.environ.get(
+        'AUTH_PASSWORD_RESET_CONFIRM_THROTTLE_RATE', '10/hour'
+    ).strip(),
+}
+
+TEST_RUNNER = 'config.test_runner.ThrottleCacheTestRunner'
+
 REST_FRAMEWORK = {
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
     'PAGE_SIZE': 20,
@@ -162,6 +188,7 @@ REST_FRAMEWORK = {
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.IsAuthenticated',
     ],
+    'DEFAULT_THROTTLE_RATES': AUTH_THROTTLE_RATES,
 }
 
 SIMPLE_JWT = {

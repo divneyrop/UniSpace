@@ -546,6 +546,42 @@ Recommended API behaviour:
 -   Authentication errors must not disclose whether an email address
     exists.
 
+Implemented password reset contract (BE-012):
+
+- `POST /api/v1/auth/password-reset/` accepts `email` and always returns `200`
+  with the same generic message, whether the address is unknown, inactive, or
+  attached to a suspended membership. Only an active user with an active
+  membership on an active institution receives an email.
+- The email links to `FRONTEND_BASE_URL/#reset?uid=<uid>&token=<token>` using
+  Django's `default_token_generator`. `PASSWORD_RESET_TIMEOUT` defaults to 3600
+  seconds (configurable, minimum 60). Tokens are single-use because they derive
+  from the password hash, so a successful reset invalidates the link.
+- `POST /api/v1/auth/password-reset/confirm/` accepts `uid`, `token` and
+  `new_password`, validates the token and Django password validators, and
+  returns `204`. Invalid, expired, reused, tampered and unknown tokens all
+  return `400` with the same body and code `invalid_password_reset`; empty uid
+  or token values are accepted by the serializer so they take the same path.
+- Email failures are logged without the token, uid or link and never change the
+  response.
+
+Implemented authentication throttling (BE-012):
+
+- Login uses `auth_login` (default `10/min` per client IP), the reset request
+  `auth_password_reset` (default `5/hour`) and reset confirmation
+  `auth_password_reset_confirm` (default `10/hour`) through DRF's scoped
+  throttle. Rates come from `AUTH_LOGIN_THROTTLE_RATE`,
+  `AUTH_PASSWORD_RESET_THROTTLE_RATE` and
+  `AUTH_PASSWORD_RESET_CONFIRM_THROTTLE_RATE`, and are read from settings on
+  each request so environment overrides need no code change.
+- `CACHES['default']` is Django's `DatabaseCache` on table
+  `unispace_throttle_cache`, so throttle counters are shared by every worker.
+  Deployment runs `python manage.py createcachetable` before serving traffic
+  (the table is not a migration); the test runner mirrors that step.
+- If the cache table is missing, throttled endpoints return `503` with code
+  `throttle_cache_unavailable` and a clear instruction, instead of a generic
+  500 or a silent limit bypass. Throttled requests otherwise return `429` with
+  `Retry-After` and no account detail; other endpoints remain unthrottled.
+
 **Browser token storage decision:** Do not casually store long-lived
 refresh tokens in `localStorage`. A safer production design is to keep
 refresh tokens in `HttpOnly`, `Secure`, appropriately `SameSite` cookies
@@ -1581,10 +1617,11 @@ Implemented in the repository: authentication, current-user context, campuses,
 buildings, campus assignments, memberships (list only), invitations, resources,
 resource types, resource features, bookings, booking review, booking
 amendments, availability, maintenance, notifications (including the unread
-count) and analytics reporting. Not yet implemented: institution settings
-(`GET/PATCH /institutions/{id}/`), membership administration beyond the
-read-only list, and password reset. The ordered backend gap register with
-frontend dependencies lives in `STATUS.md` section 8.1.
+count), analytics reporting, non-enumerating password reset and scoped
+login/reset throttling. Not yet implemented: institution settings
+(`GET/PATCH /institutions/{id}/`) and membership administration beyond the
+read-only list. The ordered backend gap register with frontend dependencies
+lives in `STATUS.md` section 8.1.
 
 ### 12.3 HTTP status guidance
 
@@ -1828,7 +1865,8 @@ tenant isolation and access control as core requirements.
 -   Strict CORS allowlist for known frontend origins.
 -   Appropriate CSRF protection for cookie-based authentication.
 -   Short-lived access tokens and a documented refresh strategy.
--   Rate limiting for login and password reset endpoints.
+-   Rate limiting for login and password reset endpoints, implemented as
+    scoped DRF throttles backed by the shared database cache table.
 -   Server-side role, institution, and campus checks.
 -   Input validation and safe error responses.
 -   Audit records for sensitive administrative actions.
@@ -2221,9 +2259,9 @@ phase. Do not silently convert assumptions into product policy.
                     be used?                    production notification   
                                                 rollout                   
 
-  D-17              What is the password reset  Secure email-based reset, Phase 1
-                    and account recovery        with operational fallback 
-                    policy?                                               
+  D-17              What is the password reset  Resolved: non-enumerating
+                    and account recovery        email reset, single-use
+                    policy?                     60-minute token
 
   D-18              What are data retention and Obtain institutional and  Before production
                     deletion rules?             legal approval            
