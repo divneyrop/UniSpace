@@ -1,12 +1,96 @@
+/* ==========================================================================
+   UniSpace — design tokens and Bootstrap 5 bridge
+   The register: pressed board, printed ink, registrar violet.
+   Green, ochre and red are reserved for resource state and never decoration.
+   ========================================================================== */
+
 :root {
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color-scheme: light;
+
+  --board: #e4e7dd;
+  --sheet: #f6f7f1;
+  --paper: #fdfef9;
+  --ink: #171d19;
+  --ink-soft: #414b43;
+  --ink-muted: #67716a;
+  --rule: #c6cdc1;
+  --rule-strong: #a3ada0;
+
+  --stamp: #4a3a96;
+  --stamp-deep: #352a73;
+  --stamp-tint: #eae7f7;
+
+  --free: #1c6b4b;
+  --free-tint: #e2efe7;
+  --pending: #8a6412;
+  --pending-tint: #f6eedb;
+  --clash: #a33526;
+  --clash-tint: #f7e5e2;
+
+  --radius: 3px;
+
+  --font-ui: 'Archivo Variable', Archivo, 'Helvetica Neue', Arial, sans-serif;
+  --font-record: 'Newsreader Variable', Newsreader, 'Iowan Old Style', Georgia, serif;
+
+  font-family: var(--font-ui);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  color: #1d2b42;
-  background: #f6f8fc;
   font-weight: 400;
+  color: var(--ink);
+  background: var(--board);
+
+  /* Bootstrap 5 variables */
+  --bs-font-sans-serif: var(--font-ui);
+  --bs-body-font-family: var(--font-ui);
+  --bs-body-font-size: 15px;
+  --bs-body-font-weight: 400;
+  --bs-body-line-height: 1.55;
+  --bs-body-bg: var(--board);
+  --bs-body-color: var(--ink);
+  --bs-heading-color: var(--ink);
+  --bs-emphasis-color: var(--ink);
+  --bs-secondary-color: #5d675f;
+  --bs-tertiary-color: var(--ink-muted);
+  --bs-secondary-bg: var(--sheet);
+  --bs-tertiary-bg: var(--paper);
+  --bs-light: #e9ece2;
+  --bs-light-rgb: 233, 236, 226;
+  --bs-dark: var(--ink);
+  --bs-dark-rgb: 23, 29, 25;
+  --bs-border-color: var(--rule);
+  --bs-border-color-translucent: rgba(23, 29, 25, 0.12);
+  --bs-border-radius: 3px;
+  --bs-border-radius-sm: 2px;
+  --bs-border-radius-lg: 4px;
+  --bs-border-radius-xl: 6px;
+  --bs-link-color: #3f3184;
+  --bs-link-color-rgb: 63, 49, 132;
+  --bs-link-hover-color: var(--stamp-deep);
+  --bs-link-hover-color-rgb: 53, 42, 115;
+  --bs-primary: var(--stamp);
+  --bs-primary-rgb: 74, 58, 150;
+  --bs-primary-text-emphasis: var(--stamp-deep);
+  --bs-primary-bg-subtle: var(--stamp-tint);
+  --bs-primary-border-subtle: #d2cceb;
+  --bs-secondary: #5d675f;
+  --bs-success: var(--free);
+  --bs-success-rgb: 28, 107, 75;
+  --bs-success-text-emphasis: #175239;
+  --bs-success-bg-subtle: var(--free-tint);
+  --bs-success-border-subtle: #bfd9c8;
+  --bs-danger: var(--clash);
+  --bs-danger-rgb: 163, 53, 38;
+  --bs-danger-text-emphasis: #7d2a1e;
+  --bs-danger-bg-subtle: var(--clash-tint);
+  --bs-danger-border-subtle: #e2c3bd;
+  --bs-warning: var(--pending);
+  --bs-warning-rgb: 138, 100, 18;
+  --bs-warning-text-emphasis: #6b4c0b;
+  --bs-warning-bg-subtle: var(--pending-tint);
+  --bs-warning-border-subtle: #e3d2a8;
+  --bs-focus-ring-color: rgba(74, 58, 150, 0.3);
 }
 
 * {
@@ -17,16 +101,258 @@ body {
   min-width: 320px;
   min-height: 100vh;
   margin: 0;
+  background: var(--board);
+  color: var(--ink);
+  font-family: var(--font-ui);
 }
 
-button,
-input,
-select {
-  font: inherit;
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: var(--font-ui);
+  color: var(--ink);
 }
 
+.h5 {
+  font-family: var(--font-record);
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.h6 {
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: 0.005em;
+}
+
+p {
+  margin-top: 0;
+}
+
+hr {
+  border-color: var(--rule);
+  opacity: 1;
+}
+
+::selection {
+  background: #d9d3f0;
+  color: var(--ink);
+}
+
+/* Keyboard focus stays visible on paper and on violet fills alike. */
+a:focus-visible,
 button:focus-visible,
-a:focus-visible {
-  outline: 3px solid rgba(53, 111, 202, 0.4);
-  outline-offset: 3px;
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* ---------- Buttons ---------- */
+.btn {
+  --bs-btn-font-family: var(--font-ui);
+  --bs-btn-font-size: 13px;
+  --bs-btn-font-weight: 600;
+  --bs-btn-line-height: 1.35;
+  --bs-btn-padding-x: 14px;
+  --bs-btn-padding-y: 8px;
+  --bs-btn-border-radius: var(--radius);
+}
+
+.btn-sm {
+  --bs-btn-font-size: 12px;
+  --bs-btn-padding-x: 10px;
+  --bs-btn-padding-y: 6px;
+  --bs-btn-border-radius: 2px;
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+.btn-primary {
+  --bs-btn-color: #fff;
+  --bs-btn-bg: var(--stamp);
+  --bs-btn-border-color: var(--stamp);
+  --bs-btn-hover-color: #fff;
+  --bs-btn-hover-bg: var(--stamp-deep);
+  --bs-btn-hover-border-color: var(--stamp-deep);
+  --bs-btn-active-color: #fff;
+  --bs-btn-active-bg: var(--stamp-deep);
+  --bs-btn-active-border-color: var(--stamp-deep);
+  --bs-btn-disabled-color: #fff;
+  --bs-btn-disabled-bg: var(--stamp);
+  --bs-btn-disabled-border-color: var(--stamp);
+}
+
+.btn-outline-primary {
+  --bs-btn-color: var(--stamp-deep);
+  --bs-btn-border-color: #b6aed6;
+  --bs-btn-hover-color: #fff;
+  --bs-btn-hover-bg: var(--stamp);
+  --bs-btn-hover-border-color: var(--stamp);
+  --bs-btn-active-color: #fff;
+  --bs-btn-active-bg: var(--stamp-deep);
+  --bs-btn-active-border-color: var(--stamp-deep);
+  --bs-btn-disabled-color: #7a739b;
+  --bs-btn-disabled-border-color: #d2cceb;
+}
+
+.btn-outline-secondary {
+  --bs-btn-color: var(--ink-soft);
+  --bs-btn-border-color: var(--rule-strong);
+  --bs-btn-hover-color: #fff;
+  --bs-btn-hover-bg: var(--ink);
+  --bs-btn-hover-border-color: var(--ink);
+  --bs-btn-active-color: #fff;
+  --bs-btn-active-bg: var(--ink);
+  --bs-btn-active-border-color: var(--ink);
+  --bs-btn-disabled-color: var(--ink-muted);
+  --bs-btn-disabled-border-color: var(--rule);
+}
+
+.btn-outline-danger {
+  --bs-btn-color: #8d2c1f;
+  --bs-btn-border-color: #e2c3bd;
+  --bs-btn-hover-color: #fff;
+  --bs-btn-hover-bg: var(--clash);
+  --bs-btn-hover-border-color: var(--clash);
+  --bs-btn-active-color: #fff;
+  --bs-btn-active-bg: #8d2c1f;
+  --bs-btn-active-border-color: #8d2c1f;
+}
+
+.btn-danger {
+  --bs-btn-color: #fff;
+  --bs-btn-bg: var(--clash);
+  --bs-btn-border-color: var(--clash);
+  --bs-btn-hover-color: #fff;
+  --bs-btn-hover-bg: #8d2c1f;
+  --bs-btn-hover-border-color: #8d2c1f;
+  --bs-btn-active-color: #fff;
+  --bs-btn-active-bg: #8d2c1f;
+  --bs-btn-active-border-color: #8d2c1f;
+}
+
+.btn-success,
+.btn-outline-success {
+  --bs-btn-color: #fff;
+  --bs-btn-bg: var(--free);
+  --bs-btn-border-color: var(--free);
+  --bs-btn-hover-color: #fff;
+  --bs-btn-hover-bg: #145238;
+  --bs-btn-hover-border-color: #145238;
+  --bs-btn-active-color: #fff;
+  --bs-btn-active-bg: #145238;
+  --bs-btn-active-border-color: #145238;
+}
+
+.btn-link {
+  --bs-btn-color: var(--stamp-deep);
+  --bs-btn-hover-color: var(--stamp);
+  --bs-btn-font-size: 12.5px;
+  text-underline-offset: 3px;
+}
+
+/* ---------- Form controls ---------- */
+.form-control,
+.form-select {
+  padding: 9px 11px;
+  border-color: var(--rule-strong);
+  border-radius: var(--radius);
+  background-color: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.form-control-sm,
+.form-select-sm {
+  padding: 6px 8px;
+  border-radius: 2px;
+  font-size: 12.5px;
+}
+
+.form-control:focus,
+.form-select:focus {
+  border-color: var(--stamp);
+  background-color: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 0 0 3px rgba(74, 58, 150, 0.16);
+}
+
+.form-control::placeholder {
+  color: #8b958b;
+}
+
+.form-control:disabled,
+.form-select:disabled {
+  background-color: #eceee6;
+  color: var(--ink-muted);
+}
+
+.form-label,
+.form-text {
+  font-size: 12.5px;
+}
+
+.form-text {
+  color: var(--ink-muted);
+}
+
+/* ---------- Bootstrap surfaces ---------- */
+.card {
+  --bs-card-bg: var(--sheet);
+  --bs-card-border-color: var(--rule);
+  --bs-card-border-width: 1px;
+  --bs-card-border-radius: var(--radius);
+  --bs-card-inner-border-radius: 2px;
+  --bs-card-cap-bg: var(--sheet);
+  --bs-card-spacer-y: 20px;
+  --bs-card-spacer-x: 22px;
+  --bs-card-box-shadow: none;
+}
+
+.alert {
+  --bs-alert-padding-x: 15px;
+  --bs-alert-padding-y: 12px;
+  --bs-alert-margin-bottom: 14px;
+  --bs-alert-border-radius: var(--radius);
+  border-left-width: 3px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.alert-light {
+  --bs-alert-color: var(--ink-soft);
+  --bs-alert-bg: var(--sheet);
+  --bs-alert-border-color: var(--rule);
+  border-left-color: var(--rule-strong);
+}
+
+.badge {
+  --bs-badge-border-radius: 2px;
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
