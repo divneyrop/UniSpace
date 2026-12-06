@@ -9,6 +9,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.institutions.permissions import (
     ACTIVE_INSTITUTION_HEADER,
+    _normalize_institution_header,
     resolve_active_membership,
 )
 
@@ -21,7 +22,9 @@ class UserMeView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        requested_institution = request.headers.get(ACTIVE_INSTITUTION_HEADER)
+        requested_institution = _normalize_institution_header(
+            request.headers.get(ACTIVE_INSTITUTION_HEADER)
+        )
         active_membership = resolve_active_membership(
             request.user,
             institution_id=requested_institution,

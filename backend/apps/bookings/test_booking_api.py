@@ -565,3 +565,241 @@ class BookingAPITests(MaintenanceFixturesMixin, TestCase):
             first_obj.start_at,
             datetime.fromisoformat(first.data['start_at'].replace('Z', '+00:00')),
         )
+
+    def test_invalid_duration_returns_400_even_when_slot_is_occupied(self):
+        first = self.create_through_api(payload=self.create_payload(days=2))
+        self.client.post(
+            reverse('booking-approve', args=[first.data['id']]),
+            {},
+            format='json',
+            **self.authenticate(self.admin),
+        )
+        start_at, _ = self.interval(days=2)
+        five_hours_later = (
+            datetime.fromisoformat(start_at).replace(hour=15, minute=0)
+        ).isoformat()
+        response = self.create_through_api(
+            payload=self.create_payload(start_at=start_at, end_at=five_hours_later)
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data['code'], 'invalid_booking')
+
+    def test_availability_enforces_booking_policy_and_noop_amendment_rejected(self):
+        start_at, _ = self.interval(days=2)
+        five_hours_later = (
+            datetime.fromisoformat(start_at).replace(hour=15, minute=0)
+        ).isoformat()
+        bad_availability = self.client.get(
+            reverse('booking-availability'),
+            {
+                'resource_id': str(self.resource.pk),
+                'start_at': start_at,
+                'end_at': five_hours_later,
+            },
+            **self.authenticate(),
+        )
+        self.assertEqual(bad_availability.status_code, 400)
+        self.assertEqual(bad_availability.data['code'], 'invalid_booking')
+
+        created = self.create_through_api(payload=self.create_payload(days=2))
+        self.client.post(
+            reverse('booking-approve', args=[created.data['id']]),
+            {},
+            format='json',
+            **self.authenticate(self.admin),
+        )
+        noop = self.client.post(
+            reverse('booking-amendment-request', args=[created.data['id']]),
+            {},
+            format='json',
+            **self.authenticate(),
+        )
+        self.assertEqual(noop.status_code, 400)
+        self.assertEqual(noop.data['code'], 'invalid_booking')
+
+    def test_manual_booking_completion_requires_end_time_and_reviewer_role(self):
+        created = self.create_through_api(payload=self.create_payload(days=2))
+        self.client.post(
+            reverse('booking-approve', args=[created.data['id']]),
+            {},
+            format='json',
+            **self.authenticate(self.admin),
+        )
+        early = self.client.post(
+            reverse('booking-complete', args=[created.data['id']]),
+            {},
+            format='json',
+            **self.authenticate(self.admin),
+        )
+        self.assertEqual(early.status_code, 409)
+        self.assertEqual(early.data['code'], 'invalid_booking_state')
+
+        from datetime import timedelta
+        from django.utils import timezone as dj_timezone
+
+        past_end = dj_timezone.now() - timedelta(minutes=5)
+        Booking.objects.filter(pk=created.data['id']).update(
+            start_at=past_end - timedelta(hours=1),
+            end_at=past_end,
+        )
+        requester_forbidden = self.client.post(
+            reverse('booking-complete', args=[created.data['id']]),
+            {},
+            format='json',
+            **self.authenticate(),
+        )
+        self.assertEqual(requester_forbidden.status_code, 403)
+
+        completed = self.client.post(
+            reverse('booking-complete', args=[created.data['id']]),
+            {},
+            format='json',
+            **self.authenticate(self.manager),
+        )
+        self.assertEqual(completed.status_code, 200, completed.data)
+        self.assertEqual(completed.data['status'], Booking.Status.COMPLETED)
+        self.assertTrue(
+            BookingEvent.objects.filter(
+                booking_id=created.data['id'],
+                event_type=BookingEvent.Type.BOOKING_COMPLETED,
+            ).exists()
+        )
+
+    def test_booking_filters_search_ordering_and_enriched_metadata(self):
+        first = self.create_through_api(
+            payload=self.create_payload(days=2, purpose='Physics lab prep')
+        )
+        second = self.create_through_api(
+            payload=self.create_payload(days=3, purpose='Chemistry seminar')
+        )
+        self.client.post(
+            reverse('booking-approve', args=[first.data['id']]),
+            {},
+            format='json',
+            **self.authenticate(self.admin),
+        )
+
+        headers = self.authenticate()
+        approved_only = self.client.get(
+            reverse('booking-list'),
+            {'status': 'approved'},
+            **headers,
+        )
+        searched = self.client.get(
+            reverse('booking-list'),
+            {'search': 'Chemistry'},
+            **headers,
+        )
+        campus_filtered = self.client.get(
+            reverse('booking-list'),
+            {'campus_id': str(self.campus.pk), 'resource_id': str(self.resource.pk)},
+            **headers,
+        )
+        ordered = self.client.get(
+            reverse('booking-list'),
+            {'ordering': 'start_at'},
+            **headers,
+        )
+
+        self.assertEqual(approved_only.status_code, 200)
+        self.assertEqual(
+            [row['id'] for row in approved_only.data['results']],
+            [first.data['id']],
+        )
+        self.assertEqual(
+            [row['id'] for row in searched.data['results']],
+            [second.data['id']],
+        )
+        self.assertEqual(campus_filtered.data['count'], 2)
+        self.assertEqual(
+            [row['id'] for row in ordered.data['results']],
+            [first.data['id'], second.data['id']],
+        )
+        row = approved_only.data['results'][0]
+        self.assertEqual(row['resource_name'], self.resource.name)
+        self.assertEqual(row['building_name'], self.building.name)
+        self.assertEqual(row['campus_name'], self.campus.name)
+        self.assertEqual(row['campus_timezone'], self.campus.timezone)
+        self.assertEqual(row['requester_email'], self.requester.email)
+
+        # Deactivating the resource preserves historical booking metadata.
+        self.resource.status = self.resource.Status.INACTIVE
+        self.resource.save(update_fields=['status'])
+        historical = self.client.get(
+            reverse('booking-detail', args=[first.data['id']]),
+            **headers,
+        )
+        self.assertEqual(historical.status_code, 200)
+        self.assertEqual(historical.data['resource_name'], self.resource.name)
+        self.assertEqual(historical.data['resource_status'], 'inactive')
+        self.assertEqual(historical.data['campus_timezone'], self.campus.timezone)
+
+    def test_booking_events_and_amendments_read_endpoints_are_scoped_and_readonly(self):
+        created = self.create_through_api(payload=self.create_payload(days=2))
+        booking_id = created.data['id']
+        self.client.post(
+            reverse('booking-approve', args=[booking_id]),
+            {},
+            format='json',
+            **self.authenticate(self.admin),
+        )
+        amendment = self.client.post(
+            reverse('booking-amendment-request', args=[booking_id]),
+            {'purpose': 'Updated purpose'},
+            format='json',
+            **self.authenticate(),
+        )
+        self.assertEqual(amendment.status_code, 201)
+
+        requester_headers = self.authenticate()
+        events_resp = self.client.get(
+            reverse('booking-events', args=[booking_id]),
+            **requester_headers,
+        )
+        amendments_resp = self.client.get(
+            reverse('booking-amendment-request', args=[booking_id]),
+            **requester_headers,
+        )
+        amendment_detail_resp = self.client.get(
+            reverse(
+                'booking-amendment-detail',
+                args=[booking_id, amendment.data['id']],
+            ),
+            **requester_headers,
+        )
+        events_post = self.client.post(
+            reverse('booking-events', args=[booking_id]),
+            {},
+            format='json',
+            **requester_headers,
+        )
+        self.assertEqual(events_resp.status_code, 200)
+        self.assertEqual(events_resp.data['count'], 3)
+        self.assertEqual(amendments_resp.status_code, 200)
+        self.assertEqual(amendments_resp.data['count'], 1)
+        self.assertEqual(amendments_resp.data['results'][0]['id'], amendment.data['id'])
+        self.assertEqual(amendment_detail_resp.status_code, 200)
+        self.assertEqual(
+            amendment_detail_resp.data['proposed_resource_name'],
+            self.resource.name,
+        )
+        self.assertEqual(events_post.status_code, 405)
+
+        outsider_headers = self.authenticate(
+            self.other_requester,
+            institution=self.other_institution,
+        )
+        self.assertEqual(
+            self.client.get(
+                reverse('booking-events', args=[booking_id]),
+                **outsider_headers,
+            ).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.get(
+                reverse('booking-amendment-request', args=[booking_id]),
+                **outsider_headers,
+            ).status_code,
+            404,
+        )

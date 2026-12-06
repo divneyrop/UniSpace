@@ -28,7 +28,9 @@ class RejectManagedInputMixin:
     }
 
     def to_internal_value(self, data):
-        supplied_fields = self.managed_input_fields.intersection(data)
+        if not hasattr(data, 'keys'):
+            return super().to_internal_value(data)
+        supplied_fields = self.managed_input_fields.intersection(data.keys())
         if supplied_fields:
             raise serializers.ValidationError(
                 {
@@ -75,9 +77,34 @@ class CampusSerializer(RejectManagedInputMixin, serializers.ModelSerializer):
                         'Only institution administrators can change a campus timezone.'
                     )
             if attrs['timezone'] is None:
-                if self.instance is not None:
+                if self.instance is not None and self.instance.timezone:
                     raise serializers.ValidationError(
                         {'timezone': 'A configured campus timezone cannot be cleared.'}
+                    )
+            elif (
+                self.instance is not None
+                and self.instance.timezone
+                and attrs['timezone'] != self.instance.timezone
+            ):
+                from apps.bookings.models import Booking, MaintenanceRecord
+
+                has_operational_records = (
+                    Booking.objects.filter(
+                        resource__building__campus=self.instance,
+                    ).exists()
+                    or MaintenanceRecord.objects.filter(
+                        resource__building__campus=self.instance,
+                    ).exists()
+                )
+                if has_operational_records:
+                    raise serializers.ValidationError(
+                        {
+                            'timezone': (
+                                'This campus timezone is locked because booking or '
+                                'maintenance records already exist for this campus.'
+                            )
+                        },
+                        code='campus_timezone_locked',
                     )
         code = attrs.get('code')
         if code:
@@ -189,7 +216,11 @@ class BuildingSerializer(RejectManagedInputMixin, serializers.ModelSerializer):
         return attrs
 
     def to_internal_value(self, data):
-        if self.instance is not None and 'campus_id' in data:
+        if (
+            self.instance is not None
+            and hasattr(data, 'keys')
+            and 'campus_id' in data
+        ):
             raise serializers.ValidationError(
                 {'campus_id': 'A building cannot be moved to another campus.'}
             )

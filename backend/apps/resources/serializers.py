@@ -24,6 +24,22 @@ class ResourceTypeSerializer(RejectManagedInputMixin, serializers.ModelSerialize
         ]
         read_only_fields = ['id', 'institution_id', 'created_at', 'updated_at']
 
+    def validate(self, attrs):
+        name = attrs.get('name')
+        if name is not None:
+            membership = get_active_membership(self.context['request'])
+            existing = ResourceType.objects.filter(
+                institution_id=membership.institution_id,
+                name__iexact=name.strip(),
+            )
+            if self.instance is not None:
+                existing = existing.exclude(pk=self.instance.pk)
+            if existing.exists():
+                raise serializers.ValidationError(
+                    {'name': 'A resource type with this name already exists.'}
+                )
+        return attrs
+
 
 class ResourceFeatureSerializer(RejectManagedInputMixin, serializers.ModelSerializer):
     institution_id = serializers.UUIDField(read_only=True)
@@ -39,6 +55,22 @@ class ResourceFeatureSerializer(RejectManagedInputMixin, serializers.ModelSerial
             'updated_at',
         ]
         read_only_fields = ['id', 'institution_id', 'created_at', 'updated_at']
+
+    def validate(self, attrs):
+        name = attrs.get('name')
+        if name is not None:
+            membership = get_active_membership(self.context['request'])
+            existing = ResourceFeature.objects.filter(
+                institution_id=membership.institution_id,
+                name__iexact=name.strip(),
+            )
+            if self.instance is not None:
+                existing = existing.exclude(pk=self.instance.pk)
+            if existing.exists():
+                raise serializers.ValidationError(
+                    {'name': 'A resource feature with this name already exists.'}
+                )
+        return attrs
 
 
 class CampusSummarySerializer(serializers.ModelSerializer):
@@ -166,7 +198,11 @@ class ResourceSerializer(RejectManagedInputMixin, serializers.ModelSerializer):
         return attrs
 
     def to_internal_value(self, data):
-        if self.instance is not None and 'building_id' in data:
+        if (
+            self.instance is not None
+            and hasattr(data, 'keys')
+            and 'building_id' in data
+        ):
             raise serializers.ValidationError(
                 {'building_id': 'A resource cannot be moved to another building.'}
             )

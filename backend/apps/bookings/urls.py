@@ -2,12 +2,15 @@ from django.urls import path
 
 from .views import (
     BookingAmendmentApproveView,
+    BookingAmendmentDetailView,
     BookingAmendmentRejectView,
     BookingAmendmentRequestView,
     BookingApproveView,
     BookingAvailabilityView,
     BookingCancelView,
+    BookingCompleteView,
     BookingDetailView,
+    BookingEventListView,
     BookingListCreateView,
     BookingRejectView,
     MaintenanceCancelView,
@@ -46,9 +49,24 @@ urlpatterns = [
         name='booking-cancel',
     ),
     path(
+        'bookings/<uuid:pk>/complete/',
+        BookingCompleteView.as_view(),
+        name='booking-complete',
+    ),
+    path(
+        'bookings/<uuid:pk>/events/',
+        BookingEventListView.as_view(),
+        name='booking-events',
+    ),
+    path(
         'bookings/<uuid:pk>/amendments/',
         BookingAmendmentRequestView.as_view(),
         name='booking-amendment-request',
+    ),
+    path(
+        'bookings/<uuid:pk>/amendments/<uuid:amendment_id>/',
+        BookingAmendmentDetailView.as_view(),
+        name='booking-amendment-detail',
     ),
     path(
         'bookings/<uuid:pk>/amendments/<uuid:amendment_id>/approve/',
