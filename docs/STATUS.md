@@ -4,10 +4,10 @@
 > ChatGPT (Principal Architect), VS Code (Builder), and Claude
 > (Reviewer / Technical Mentor).
 
-Last Updated: 2026-12-06 14:10 UTC
-Updated By: Buffy (BE-009 in-app notifications, BE-010 email delivery)
+Last Updated: 2026-12-06 16:40 UTC
+Updated By: Buffy (BE-011 analytics and reporting)
 Current Branch: dev
-Latest Commit: 21eb78d (before BE-009/BE-010)
+Latest Commit: a297271 (before BE-011)
 Overall Project Status: In Progress
 
 ---
@@ -197,7 +197,9 @@ Django Apps:
   notification API (list, read, read-all, unread-count), post-commit email
   delivery through the configured backend, and the `send_pending_emails`
   retry command.
-- analytics: Django app shell only; no implemented models or APIs.
+- analytics: model-free read-only reporting app; selectors aggregate approved
+  booking records behind four tenant- and campus-scoped endpoints, with no
+  analytics store, caching or utilisation percentage (D-14 deferred).
 
 Implemented Models:
 - User: custom UUID-based authentication user with platform-admin flag.
@@ -242,6 +244,12 @@ Implemented API Endpoints:
   ordering; POST /api/v1/notifications/{id}/read/ and /notifications/read-all/;
   GET /api/v1/notifications/unread-count/. These are user-owned and need no
   X-Institution-ID.
+- GET /api/v1/analytics/overview/, /analytics/resources/, /analytics/peak-periods/
+  and /analytics/campuses/. Institution Admins report institution-wide; Campus
+  Managers are limited to assigned campuses and cannot widen scope with
+  `campus_id`; Lecturers and Students receive 403. Shared `start`/`end` window
+  (default last 30 days, maximum 366 days) plus `campus_id`, `building_id` and
+  `resource_type_id` filters; resources support `ordering` and `limit`.
 
 Authentication:
 - Simple JWT access and refresh tokens.
@@ -364,7 +372,7 @@ Extensions:
 - `btree_gist` installed by `bookings.0001_initial`.
 
 Known Schema Issues:
-- Analytics and notifications apps have no migrations.
+- The analytics app is intentionally model-free, so it has no migrations.
 
 Data Migration Risks:
 - The new PostgreSQL extension and exclusion constraint were applied and
@@ -468,7 +476,7 @@ Proposed but Not Approved:
 |---|---|---|---|---|
 | BUG-001 | Booking APIs are not implemented | Critical | Booking actions are not exposed over REST | Resolved in BE-005 |
 | BUG-002 | Booking services must require campus timezone configuration before interpreting local times | High | Booking operations must be blocked until campus timezone is configured | Resolved in BE-003 services |
-| BUG-003 | Notifications and analytics are unimplemented | Medium | Follow-on MVP features unavailable | Open (GAP-003, GAP-005) |
+| BUG-003 | Notifications and analytics are unimplemented | Medium | Follow-on MVP features unavailable | Resolved in BE-009, BE-010 and BE-011 |
 | BUG-004 | Booking approvals and institution settings still render placeholders | Medium | Approval and settings workflows incomplete | Partially resolved: requester booking workspace implemented |
 | BUG-005 | Multi-label Django test discovery can collide on app test modules | Low | Prefer explicit app test labels | Open |
 
@@ -504,8 +512,11 @@ Drafted implementation tickets (all under `docs/tickets/`):
 GAP-003 and GAP-004 are now implemented by BE-009 and BE-010: booking events
 raise notifications after commit, and each notification produces an
 `EmailDelivery` row that is sent through the configured backend and retried by
-`python manage.py send_pending_emails --limit=<n>`. The remaining GAP rows are
-still open.
+`python manage.py send_pending_emails --limit=<n>`. GAP-005 is implemented by
+BE-011: the four read-only analytics endpoints report approved counts, clipped
+booked hours, most/least-used resources, campus-local peak periods and campus
+activity, with pending demand reported separately and the utilisation
+percentage left deferred under D-14. The remaining GAP rows are still open.
 
 Technical Debt:
 - Add a repeatable PostgreSQL verification service/configuration for CI.
@@ -520,7 +531,8 @@ Security Concerns:
 Performance Concerns:
 - PostgreSQL exclusion constraint creates GiST backing index; measure
   additional query indexes when booking list/availability APIs exist.
-- No production analytics aggregation infrastructure is currently implemented.
+- Analytics aggregation runs per request with no caching; revisit only after
+  measuring the approved-booking volume on production data.
 
 ---
 
@@ -545,11 +557,12 @@ Ticket ID: UNISPACE-FE-001 & V1 MVP Backend Gap Audit
 Title: Frontend Allocation-Register Identity, Responsive Review & Backend Gap Register
 
 Status:
-Frontend identity (commits `11a0143`, `d6d1851`) implemented, reviewed at
-1440px and 390px, and pushed to `dev`. BE-009 (GAP-003) and BE-010 (GAP-004)
-are implemented and tested on PostgreSQL. The next backend slice is
-institution settings (GAP-001) plus membership administration (GAP-002,
-GAP-008).
+Frontend identity (commits `11a0143`, `d6d1851`) implemented and pushed to
+`dev`. BE-009 (GAP-003), BE-010 (GAP-004) and BE-011 (GAP-005) are implemented
+and tested on PostgreSQL. The remaining backend slices are institution
+settings (GAP-001) plus membership administration (GAP-002, GAP-008), then
+release hardening (GAP-006/GAP-007, GAP-010/GAP-011) and the discovery filter
+(GAP-009).
 
 # 11. LAST COMPLETED TASK
 
@@ -578,7 +591,7 @@ Implement the section 8.1 gaps in dependency order:
 2. GAP-002/GAP-008 (`docs/tickets/BE-008-membership-administration-and-audit-events.md`): membership administration (detail, role change under invitation authority rules, suspend/reactivate) with immutable audit events.
 3. Booking approval queue screen against the existing `/api/v1/bookings/?status=pending/` list and approve/reject actions; no new endpoints required.
 4. GAP-003/GAP-004 (`docs/tickets/BE-009-in-app-notifications.md`, `BE-010-email-delivery-pipeline.md`): DONE - notification persistence, in-app API and post-commit email delivery for booking lifecycle events, with the `send_pending_emails` retry command.
-5. GAP-005 (`docs/tickets/BE-011-analytics-and-reporting.md`): booked-hours/counts, most/least-used, peak-period and campus reports; utilisation percentage deferred with D-14.
+5. GAP-005 (`docs/tickets/BE-011-analytics-and-reporting.md`): DONE - booked-hours/counts, most/least-used, peak-period and campus reports behind `/api/v1/analytics/`; utilisation percentage deferred with D-14.
 6. GAP-009 (`docs/tickets/BE-013-availability-aware-discovery.md`): availability filter on resource discovery.
 7. Release hardening: GAP-006/GAP-007 (`BE-012-password-reset-and-auth-throttling.md`) and GAP-010/GAP-011 (`BE-014-deployment-hardening.md`).
 
@@ -592,6 +605,12 @@ Important Context:
   do not prove the PostgreSQL exclusion constraint.
 
 Recent Changes:
+- Implemented BE-011 (analytics and reporting): four read-only `/api/v1/analytics/`
+  endpoints with window/filter validation, campus-local peak buckets, clipped
+  booked hours, ordering/limit support and no utilisation percentage. Added 21
+  tests (`apps.analytics.test_metric_definitions`,
+  `apps.analytics.test_analytics_api`); the overview request runs four queries
+  and needed no new index.
 - Implemented BE-009 (in-app notifications derived from booking events) and
   BE-010 (post-commit email delivery, `EmailDelivery` state and the
   `send_pending_emails` retry command). Backend suite: 159 passed on

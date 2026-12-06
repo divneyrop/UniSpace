@@ -26,6 +26,7 @@ urlpatterns = [
     path('api/v1/', include('apps.resources.urls')),
     path('api/v1/', include('apps.bookings.urls')),
     path('api/v1/', include('apps.notifications.urls')),
+    path('api/v1/', include('apps.analytics.urls')),
     path('api/v1/auth/token/', TokenObtainPairView.as_view(), name='token_obtain_pair'),
     path('api/v1/auth/token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
     path('api/v1/auth/logout/', LogoutView.as_view(), name='token_logout'),

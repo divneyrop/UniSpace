@@ -1421,6 +1421,63 @@ campus activity only. The utilisation percentage is deferred because no
 opening-hour, closure or holiday calendars exist to define available hours;
 D-14's denominator question is postponed, not answered, until that phase.
 
+### 11.5 Analytics API contract (BE-011)
+
+Read-only endpoints under `/api/v1/analytics/`. Each requires authentication and
+an `active` Institution Admin or Campus Manager membership on an active
+institution; Lecturers and Students receive `403`, and platform-admin status
+grants no tenant bypass.
+
+  ------------------------------------------------------------------------------------
+  Endpoint                          Returns
+  --------------------------------- --------------------------------------------------
+  `GET /analytics/overview/`        Active resources, approved bookings, booked
+                                    hours, pending demand and the window; metadata
+                                    `"utilisation": "deferred"`
+
+  `GET /analytics/resources/`       One row per active resource with approved
+                                    booking count and booked hours; supports
+                                    `ordering` and `limit`
+
+  `GET /analytics/peak-periods/`    Weekday x hour buckets in campus-local time and
+                                    the single peak bucket
+
+  `GET /analytics/campuses/`        Approved booking count and booked hours per
+                                    campus in scope
+  ------------------------------------------------------------------------------------
+
+Common query parameters: `start` and `end` (offset-aware ISO-8601, defaulting to
+the last 30 days ending now, maximum window 366 days), `campus_id`,
+`building_id` and `resource_type_id`. `ordering` accepts `booked_hours`,
+`-booked_hours`, `resource_name` or `-resource_name` with a deterministic
+resource-name tiebreak; `limit` is a positive integer.
+
+Metric rules for v1:
+
+- Approved booking count counts approved bookings whose interval intersects the
+  window; booked hours sum approved durations clipped to the window and rounded
+  to two decimals. Adjacent bookings contribute nothing and are not counted.
+- Rejected, cancelled and maintenance intervals never contribute. Pending
+  bookings appear only as `pending_demand` in the overview.
+- Active resources with zero approved bookings report zero values and sort into
+  the least-used ordering.
+- Peak buckets always use each booking's campus timezone, never the server or
+  browser timezone; the highest bucket wins and ties resolve to the earliest
+  weekday/hour. An unconfigured campus timezone returns `400` with the shared
+  code `campus_timezone_not_configured` and no partial report.
+- No utilisation percentage, available hours or denominator is exposed in v1.
+
+Errors follow the existing domain shape `{"code", "detail"}`:
+`invalid_analytics_query` (`400`) for malformed windows, UUIDs, ordering or
+limits, and `analytics_not_found` (`404`) for campus, building or resource-type
+identifiers outside the caller's scope, including other institutions' ids.
+
+Queries live in `apps/analytics/selectors.py` and use ORM aggregation with
+Python clipping only. No models or warehouse are added. The overview endpoint
+runs four queries (membership, scoped resources, approved rows, pending count);
+the approved-booking exclusion index and existing resource/campus indexes serve
+these filters, so no new index was added.
+
 ------------------------------------------------------------------------
 
 ## 12. REST API design
@@ -1503,9 +1560,9 @@ serializers and tests.
                                       `POST /notifications/read-all/`,
                                       `GET /notifications/unread-count/`
 
-  Analytics                           `GET /analytics/overview/`, `GET /analytics/utilisation/`,
-                                      `GET /analytics/resources/`, `GET /analytics/peak-periods/`,
-                                      `GET /analytics/campuses/`
+  Analytics                           `GET /analytics/overview/`, `GET /analytics/resources/`,
+                                      `GET /analytics/peak-periods/`, `GET /analytics/campuses/`
+                                      (no `/analytics/utilisation/` in v1)
   -------------------------------------------------------------------------------------------------
 
 Maintenance route structure, filters, detail event history, and
@@ -1523,11 +1580,11 @@ maintenance overlaps the requested interval.
 Implemented in the repository: authentication, current-user context, campuses,
 buildings, campus assignments, memberships (list only), invitations, resources,
 resource types, resource features, bookings, booking review, booking
-amendments, availability, maintenance and notifications (including the unread
-count). Not yet implemented: institution settings (`GET/PATCH /institutions/{id}/`),
-membership administration beyond the read-only list, analytics, and password
-reset. The ordered backend gap register with frontend dependencies lives in
-`STATUS.md` section 8.1.
+amendments, availability, maintenance, notifications (including the unread
+count) and analytics reporting. Not yet implemented: institution settings
+(`GET/PATCH /institutions/{id}/`), membership administration beyond the
+read-only list, and password reset. The ordered backend gap register with
+frontend dependencies lives in `STATUS.md` section 8.1.
 
 ### 12.3 HTTP status guidance
 
