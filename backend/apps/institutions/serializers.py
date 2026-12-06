@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from rest_framework.exceptions import NotFound
+from rest_framework.exceptions import NotFound, PermissionDenied
 
 from .invitations import create_invitation
 from .models import (
@@ -10,6 +10,7 @@ from .models import (
     MembershipCampus,
 )
 from .permissions import can_access_campus, get_active_membership
+from .timezones import validate_iana_timezone
 
 
 class RejectManagedInputMixin:
@@ -27,7 +28,9 @@ class RejectManagedInputMixin:
     }
 
     def to_internal_value(self, data):
-        supplied_fields = self.managed_input_fields.intersection(data)
+        if not hasattr(data, 'keys'):
+            return super().to_internal_value(data)
+        supplied_fields = self.managed_input_fields.intersection(data.keys())
         if supplied_fields:
             raise serializers.ValidationError(
                 {
@@ -41,6 +44,13 @@ class RejectManagedInputMixin:
 class CampusSerializer(RejectManagedInputMixin, serializers.ModelSerializer):
     institution_id = serializers.UUIDField(read_only=True)
     code = serializers.CharField(required=False, allow_blank=True, max_length=32)
+    timezone = serializers.CharField(
+        required=False,
+        allow_blank=False,
+        allow_null=True,
+        max_length=64,
+        validators=[validate_iana_timezone],
+    )
 
     class Meta:
         model = Campus
@@ -50,6 +60,7 @@ class CampusSerializer(RejectManagedInputMixin, serializers.ModelSerializer):
             'name',
             'code',
             'location',
+            'timezone',
             'status',
             'created_at',
             'updated_at',
@@ -58,6 +69,43 @@ class CampusSerializer(RejectManagedInputMixin, serializers.ModelSerializer):
         validators = []
 
     def validate(self, attrs):
+        if 'timezone' in attrs:
+            if self.instance is not None:
+                membership = get_active_membership(self.context['request'])
+                if membership.role != InstitutionMembership.Role.INSTITUTION_ADMIN:
+                    raise PermissionDenied(
+                        'Only institution administrators can change a campus timezone.'
+                    )
+            if attrs['timezone'] is None:
+                if self.instance is not None and self.instance.timezone:
+                    raise serializers.ValidationError(
+                        {'timezone': 'A configured campus timezone cannot be cleared.'}
+                    )
+            elif (
+                self.instance is not None
+                and self.instance.timezone
+                and attrs['timezone'] != self.instance.timezone
+            ):
+                from apps.bookings.models import Booking, MaintenanceRecord
+
+                has_operational_records = (
+                    Booking.objects.filter(
+                        resource__building__campus=self.instance,
+                    ).exists()
+                    or MaintenanceRecord.objects.filter(
+                        resource__building__campus=self.instance,
+                    ).exists()
+                )
+                if has_operational_records:
+                    raise serializers.ValidationError(
+                        {
+                            'timezone': (
+                                'This campus timezone is locked because booking or '
+                                'maintenance records already exist for this campus.'
+                            )
+                        },
+                        code='campus_timezone_locked',
+                    )
         code = attrs.get('code')
         if code:
             membership = get_active_membership(self.context['request'])
@@ -168,7 +216,11 @@ class BuildingSerializer(RejectManagedInputMixin, serializers.ModelSerializer):
         return attrs
 
     def to_internal_value(self, data):
-        if self.instance is not None and 'campus_id' in data:
+        if (
+            self.instance is not None
+            and hasattr(data, 'keys')
+            and 'campus_id' in data
+        ):
             raise serializers.ValidationError(
                 {'campus_id': 'A building cannot be moved to another campus.'}
             )

@@ -619,8 +619,10 @@ Suggested fields:
 -   `email`
 -   `phone`
 -   `status` --- e.g. pending, active, suspended.
--   `max_booking_duration_minutes` --- default `240`.
--   `max_advance_booking_days` --- default `60`.
+-   `max_booking_duration_minutes` --- optional stricter limit; `null`
+    inherits the platform maximum of 240 minutes.
+-   `max_advance_booking_days` --- optional stricter limit; `null`
+    inherits the platform maximum of 60 days.
 -   `created_at`
 -   `updated_at`
 
@@ -693,11 +695,12 @@ Suggested fields:
 -   `code` --- optional institution-unique code.
 -   `location`
 -   `timezone` --- IANA timezone used to interpret and display campus
-    schedules; default `Africa/Nairobi` for the initial rollout.
--   `max_booking_duration_minutes` --- nullable override; otherwise use
-    the institution default.
--   `max_advance_booking_days` --- nullable override; otherwise use the
-    institution default.
+    schedules. There is no universal default; each institution must
+    deliberately configure the campus timezone.
+-   `max_booking_duration_minutes` --- optional stricter limit, further
+    capped by the institution and platform maximums.
+-   `max_advance_booking_days` --- optional stricter limit, further
+    capped by the institution and platform maximums.
 -   `status`
 -   `created_at`
 -   `updated_at`
@@ -813,10 +816,12 @@ constraint remains the final conflict guard. The amendment requester
 cannot approve their own amendment.
 
 Record pending edits, approvals, rejections, cancellations, and
-amendment decisions in the existing `AuditEvent` design. Include actor,
-event type, timestamp, required reason, and a concise before/after
-description of changed fields. Keep these records append-only for
-application users and scope access through the booking's tenant.
+amendment decisions in dedicated immutable `BookingEvent` records.
+Include actor, event type, timestamp, required reason, and a concise
+before/after description of changed fields. Keep these records
+append-only for application users and scope access through the booking's
+tenant. These lifecycle records do not replace the separately proposed
+security/accountability `AuditEvent`.
 
 #### MaintenanceRecord
 
@@ -829,7 +834,8 @@ Suggested fields:
 -   `issue`
 -   `start_at`
 -   `end_at`
--   `status` --- scheduled, in progress, completed, cancelled.
+-   `status` --- exactly `scheduled`, `in_progress`, `completed`, or
+    `cancelled`; only the first two block availability.
 -   `resolution` --- nullable.
 -   `created_by_id`
 -   `created_at`
@@ -837,6 +843,17 @@ Suggested fields:
 
 The SRS includes date, issue, resolution, and status. Start/end
 timestamps are recommended to support partial-day maintenance.
+
+Maintenance state changes use explicit domain operations only:
+
+-   `scheduled` may transition to `in_progress`, `completed`, or `cancelled`.
+-   `in_progress` may transition to `completed` or `cancelled`.
+-   `completed` and `cancelled` are terminal. Reopening requires a new
+    maintenance record.
+
+Record creation, rescheduling, and each state transition in immutable
+`MaintenanceEvent` history with actor, timestamp, event type, before/after
+state including intervals, and any supplied reason.
 
 #### Notification
 
@@ -979,10 +996,16 @@ a high-risk area.
 ```
 
 For MVP v1, pending requests may be approved, rejected, or cancelled.
-Approved bookings may be cancelled before their start time. Do not
-automatically transition an elapsed booking to `completed`; it may remain
-`approved` as a historical record. A manual completion action is not
-required for v1.
+Approved bookings may be cancelled before their start time. Nothing
+automatically transitions an elapsed booking to `completed`; without action it
+remains `approved` as a historical record.
+
+A manual completion action is implemented and exposed as
+`POST /bookings/{id}/complete/`. It is reviewer-only (Institution Admin
+anywhere in the institution, Campus Manager within assigned campuses), applies
+only while the booking is `approved` and only at or after `end_at`, locks the
+shared Resource row, and records a `booking_completed` event. No background
+job marks bookings completed.
 
 ### 9.2 Confirmed time and tenant semantics
 
@@ -1010,8 +1033,16 @@ the browser's timezone. The UI must use the campus timezone when
 collecting local times. Require timezone-aware ISO-8601 input with an
 explicit UTC offset; reject naive timestamps and offsets inconsistent
 with the campus timezone at that instant, then normalize accepted values
-to UTC. Each campus has a timezone; `Africa/Nairobi` is the default for
-the initial rollout.
+to UTC. A campus timezone must be deliberately configured before booking
+workflows can interpret or display campus-local times; do not assume one
+timezone for all institutions.
+
+The campus API returns the configured timezone. Creating a campus
+may omit the timezone, but an unset timezone is never inferred and local
+time workflows must remain unavailable until an Institution Admin
+deliberately configures it. Existing campus records remain unconfigured
+after migration. Only Institution Admins may change a campus timezone;
+an established timezone cannot be cleared through the API.
 
 ### 9.3 Conflict definition
 
@@ -1061,15 +1092,13 @@ enable it. Run the exclusion-constraint and concurrency tests against
 PostgreSQL, not SQLite.
 
 The booking exclusion constraint does not cover maintenance records in a
-separate table. Serialize booking approvals and maintenance scheduling on
-the same resource row inside their database transactions (or use one
-shared occupancy table), and add a PostgreSQL concurrency test for that
-cross-model race.
-
-Alternative design: use a dedicated reservation/occupancy table whose
-rows represent blocking intervals, with an exclusion constraint
-independent of the booking workflow. Choose one approach and document
-it; do not implement two conflicting sources of truth.
+separate table. Booking approval and maintenance scheduling must both
+lock the same Resource row with `select_for_update()` inside
+`transaction.atomic()` before checking or writing blocking intervals.
+Keep the booking table as the booking source of truth; do not add a
+shared occupancy table. Add a PostgreSQL concurrency test for the
+booking-versus-maintenance race when maintenance scheduling is
+implemented.
 
 ### 9.5 Transactional booking approval
 
@@ -1084,15 +1113,17 @@ Recommended sequence:
 2.  Load the booking and verify it is pending.
 3.  Resolve the reviewer's active institution membership and verify the
     role and campus scope. Do not grant a platform-admin bypass.
-4.  Re-check resource lifecycle state.
-5.  Re-check maintenance overlaps and reject approval if a maintenance
+4.  Lock the booking's Resource row with `select_for_update()`; all
+    maintenance scheduling workflows must take the same lock.
+5.  Re-check resource lifecycle state.
+6.  Re-check maintenance overlaps and reject approval if a maintenance
     interval blocks the requested resource/time.
-6.  Re-check other blocking bookings.
-7.  Update status to approved and record reviewer/time.
-8.  Let the database exclusion constraint provide the final concurrency
+7.  Re-check other blocking bookings.
+8.  Update status to approved and record reviewer/time.
+9.  Let the database exclusion constraint provide the final concurrency
     guarantee.
-9.  Commit.
-10. Create notification records after successful state change; send
+10. Commit.
+11. Create notification records after successful state change; send
     email after commit.
 
 If the database constraint rejects the approval, return HTTP `409` with
@@ -1130,9 +1161,9 @@ report approval success.
 -   Record who made state transitions and why where a reason is required.
 -   Require a rejection reason and a cancellation reason; record both in
     the audit trail.
--   Enforce a maximum duration of 4 hours and a maximum advance-booking
-    window of 60 days. Institution defaults apply, with campus-level
-    overrides.
+-   Enforce platform maximums of 4 hours duration and 60 days advance.
+    Institution and campus settings may tighten these limits only; the
+    effective value is the strictest configured cap.
 
 Campus opening-hour schedules, holiday calendars, recurring bookings,
 and special operating-day rules are deferred from booking v1.
@@ -1144,6 +1175,42 @@ the resource. If a proposed maintenance interval overlaps an approved
 booking, reject the maintenance schedule until the affected booking is
 explicitly resolved. Never silently invalidate or cancel an approved
 booking.
+
+### 9.8 Availability service contract
+
+Booking approval and future maintenance writers must share one
+availability source of truth and coordinate on the same Resource row.
+The backend contract is:
+
+- `lock_resources_for_availability(resource_ids)` requires an active
+  `transaction.atomic()` block, locks Resource rows in deterministic ID
+  order, and returns the locked resources with campus and institution
+  state loaded.
+- `assert_resource_available(resource_id, start_at, end_at, ...)` requires
+  that resource lock and an aware, positive interval. It checks other
+  approved booking intervals and blocking maintenance intervals
+  (`scheduled` and `in_progress`), using half-open overlap semantics.
+- Pending bookings are not availability blockers. PostgreSQL's approved
+  booking exclusion constraint remains the final guard against concurrent
+  booking overlaps.
+- Maintenance scheduling must acquire the same Resource lock and perform
+  its conflict checks before writing. Do not introduce a shared
+  occupancy table.
+
+BE-003 supplies the minimal `MaintenanceRecord` persistence needed for
+these queries. BE-004 implements maintenance lifecycle operations and
+must reuse this contract.
+
+### 9.9 Maintenance API boundary
+
+Maintenance writes are exposed through tenant-scoped endpoints backed by
+domain services. The collection supports filtered listing (`campus_id`,
+`resource_id`, `status`, `start_from`, `end_to`), ordering, search, and create;
+detail is read-only and exposes immutable `MaintenanceEvent` history alongside
+creator and location metadata. Unconfigured campus timezones return
+`campus_timezone_not_configured`. Rescheduling and state transitions use explicit
+action endpoints. Do not expose generic `PATCH` or `DELETE` operations that can
+bypass lifecycle validation, availability checks, or event history.
 
 ------------------------------------------------------------------------
 
@@ -1310,21 +1377,27 @@ serializers and tests.
   Resource features                   `GET /resource-features/`, `POST /resource-features/`,
                                       resource-feature assignment endpoints
 
-  Availability                        `GET /resources/{id}/availability/?start_at=...&end_at=...`
+  Availability                        `GET /bookings/availability/?resource_id=...&start_at=...&end_at=...`
 
   Bookings                            `GET /bookings/`, `POST /bookings/`, `GET /bookings/{id}/`,
                                       `PATCH /bookings/{id}/` (pending only),
                                       `POST /bookings/{id}/cancel/`
 
   Booking review                      `POST /bookings/{id}/approve/`, `POST /bookings/{id}/reject/`
-                                      (rejection requires a reason)
+                                      (rejection requires a reason),
+                                      `POST /bookings/{id}/complete/` (reviewer-only,
+                                      only after `end_at`)
 
   Approved-booking amendments         `POST /bookings/{id}/amendments/`,
-                                      `POST /amendments/{id}/approve/`,
-                                      `POST /amendments/{id}/reject/`
+                                      `POST /bookings/{id}/amendments/{amendment_id}/approve/`,
+                                      `POST /bookings/{id}/amendments/{amendment_id}/reject/`
 
   Maintenance                         `GET /maintenance/`, `POST /maintenance/`,
-                                      `PATCH /maintenance/{id}/`
+                                      `GET /maintenance/{id}/`,
+                                      `POST /maintenance/{id}/reschedule/`,
+                                      `POST /maintenance/{id}/start/`,
+                                      `POST /maintenance/{id}/complete/`,
+                                      `POST /maintenance/{id}/cancel/`
 
   Notifications                       `GET /notifications/`, `POST /notifications/{id}/read/`,
                                       `POST /notifications/read-all/`
@@ -1332,10 +1405,30 @@ serializers and tests.
   Analytics                           `GET /analytics/overview/`, `GET /analytics/utilisation/`,
                                       `GET /analytics/resources/`, `GET /analytics/peak-periods/`,
                                       `GET /analytics/campuses/`
+
+  Booking history                     `GET /bookings/{id}/events/`
   -------------------------------------------------------------------------------------------------
 
-These are proposed endpoint names. Confirm exact route structure before
-implementation and keep it consistent.
+Maintenance route structure, filters, detail event history, and
+`campus_timezone_not_configured` handling are confirmed for BE-004, and the
+BE-006 maintenance frontend consumes them. Booking routes are
+implemented in BE-005 and delegate lifecycle operations to the domain
+services. Booking state and reviewer fields are never writable through
+generic `PATCH`; only pending bookings can be edited by their requester.
+Booking lists and detail queries are scoped to active institution and
+campus access before pagination. Requesters see their own bookings, while
+Institution Admins and assigned Campus Managers may review within scope.
+Availability reports free only when neither approved bookings nor blocking
+maintenance overlaps the requested interval.
+
+The requester frontend (`frontend/src/bookings/BookingWorkspace.jsx`) is
+implemented against these routes: active-resource catalog, availability check,
+submission, pending-request edits, reasoned cancellation, status filtering,
+pagination and booking history, with campus-local time input and display.
+Reviewer approvals, approved-booking amendments and the booking event timeline
+are not yet rendered in the frontend. Completion
+(`POST /bookings/{id}/complete/`) requires an `approved` booking whose `end_at`
+has passed and records a `booking_completed` event.
 
 ### 12.3 HTTP status guidance
 
@@ -1666,11 +1759,11 @@ authorized Institution Admins/Campus Managers can cancel before start
 only, with a required reason and audit record; cancellation at/after
 start is rejected. Rejections also require a reason and audit record.
 Cancelled bookings stop blocking immediately. Past approved bookings
-are not automatically completed. Institution booking-limit defaults
-are four hours maximum duration and 60 days maximum advance, with
-campus-level overrides. Test both limits at their boundaries and verify
-campus overrides. Concurrent approval attempts cannot create overlapping
-approved bookings.
+are not automatically completed. Platform booking-limit ceilings are
+four hours maximum duration and 60 days maximum advance; institution and
+campus settings may only tighten them. Test both ceilings and stricter
+overrides at their boundaries. Concurrent approval attempts cannot create
+overlapping approved bookings.
 
 **Maintenance** - Invalid maintenance intervals are rejected. Maintenance
 blocks conflicting bookings. Scheduling maintenance that overlaps an
@@ -1884,6 +1977,8 @@ campus hierarchy and manage discoverable resources.
 
 -   Implement booking model and lifecycle.
 -   Implement availability queries.
+-   Expose tenant-scoped booking and availability REST APIs over the
+    lifecycle services.
 -   Implement the minimal maintenance interval model and conflict checks.
 -   Implement transactional approval and rejection operations.
 -   Add PostgreSQL exclusion constraint or the selected equivalent.
@@ -1893,7 +1988,8 @@ campus hierarchy and manage discoverable resources.
     workflow.
 
 **Exit criteria:** The system reliably prevents conflicting booking and
-maintenance intervals under concurrent requests.
+maintenance intervals under concurrent requests, and authorised clients
+can create, review, amend and cancel bookings through the API.
 
 ### Phase 4 --- Maintenance and notifications
 
@@ -1986,11 +2082,11 @@ phase. Do not silently convert assumptions into product policy.
 
   D-12              Individual assets or quantity booking? One identifiable resource per booking; quantity pools deferred. Phase 2
 
-  D-13              Opening hours and booking limits? Calendars deferred; 4-hour max, 60-day advance, institution defaults with campus overrides. Phase 3
+  D-13              Opening hours and booking limits? Calendars deferred; platform caps 4 hours/60 days; institution/campus may only tighten. Phase 3
 
   D-14              What are utilisation definitions? Agree denominator and peak-period definitions before analytics. Phase 5
 
-  D-15              What timezone applies? Campus IANA timezone; store UTC; `Africa/Nairobi` initial default. Phase 3
+  D-15              What timezone applies? Require a deliberately configured campus IANA timezone; store UTC; no universal default. Phase 3
   D-16              Which email provider will   Select provider before    Phase 4
                     be used?                    production notification   
                                                 rollout                   
@@ -2077,17 +2173,21 @@ The following starting decisions are confirmed for the first implementation:
 -   **Time and validity:** Require a future start and positive duration.
   Store timestamps in UTC; use the campus IANA timezone for input and
   display, not the browser timezone. Reject naive date-times. Use
-  `Africa/Nairobi` as the initial campus timezone default.
+  each campus's deliberately configured IANA timezone. Do not apply a
+  universal timezone default; block local-time workflows until the
+  campus timezone is configured.
 -   **Scope:** A booking reserves one individually identifiable physical
   resource. Quantity/pool reservations are deferred. Campus opening
   hours, holiday calendars, and special operating-day rules are also
   deferred.
 -   **History:** Do not run a background job to mark bookings completed
-  in v1. Past approved bookings may remain approved as historical
-  records.
--   **Limits:** Enforce configurable maximum booking duration and
-  advance-booking windows. Institution defaults are 4 hours maximum
-  duration and 60 days maximum advance; campuses may override them.
+  in v1. Elapsed approved bookings remain approved unless a reviewer uses
+  the manual completion action. Completion is reviewer-only, allowed only at
+  or after `end_at`, and records a `booking_completed` event.
+-   **Limits:** Platform maximum duration is 4 hours and platform
+  maximum advance window is 60 days. Institution and campus policies
+  may tighten these limits but may never loosen them; the strictest
+  configured cap applies.
 
 ### Phase 3 implementation questions and dependencies
 
@@ -2095,10 +2195,11 @@ The following starting decisions are confirmed for the first implementation:
   the same institution on every create, edit, approval, and amendment.
   Ordinary foreign keys alone do not guarantee this cross-relation
   invariant.
--   Add the Campus timezone field and migrate existing campuses using
-  the documented default. Verify `btree_gist` availability and
-  migration permissions on the target PostgreSQL service before
-  relying on the exclusion constraint.
+-   The Campus timezone field is nullable for safe migration of existing
+  records. Institution Admins must deliberately configure existing
+  campus timezones before local-time workflows are enabled. Verify
+  `btree_gist` availability and migration permissions on the target
+  PostgreSQL service before relying on the exclusion constraint.
 -   D-14 remains open: agree on the utilization denominator and peak
   period definitions before implementing analytics; campus opening
   hours are currently deferred.

@@ -1,0 +1,107 @@
+from django.urls import path
+
+from .views import (
+    BookingAmendmentApproveView,
+    BookingAmendmentDetailView,
+    BookingAmendmentRejectView,
+    BookingAmendmentRequestView,
+    BookingApproveView,
+    BookingAvailabilityView,
+    BookingCancelView,
+    BookingCompleteView,
+    BookingDetailView,
+    BookingEventListView,
+    BookingListCreateView,
+    BookingRejectView,
+    MaintenanceCancelView,
+    MaintenanceCompleteView,
+    MaintenanceDetailView,
+    MaintenanceListCreateView,
+    MaintenanceRescheduleView,
+    MaintenanceStartView,
+)
+
+urlpatterns = [
+    path('bookings/', BookingListCreateView.as_view(), name='booking-list'),
+    path(
+        'bookings/availability/',
+        BookingAvailabilityView.as_view(),
+        name='booking-availability',
+    ),
+    path(
+        'bookings/<uuid:pk>/',
+        BookingDetailView.as_view(),
+        name='booking-detail',
+    ),
+    path(
+        'bookings/<uuid:pk>/approve/',
+        BookingApproveView.as_view(),
+        name='booking-approve',
+    ),
+    path(
+        'bookings/<uuid:pk>/reject/',
+        BookingRejectView.as_view(),
+        name='booking-reject',
+    ),
+    path(
+        'bookings/<uuid:pk>/cancel/',
+        BookingCancelView.as_view(),
+        name='booking-cancel',
+    ),
+    path(
+        'bookings/<uuid:pk>/complete/',
+        BookingCompleteView.as_view(),
+        name='booking-complete',
+    ),
+    path(
+        'bookings/<uuid:pk>/events/',
+        BookingEventListView.as_view(),
+        name='booking-events',
+    ),
+    path(
+        'bookings/<uuid:pk>/amendments/',
+        BookingAmendmentRequestView.as_view(),
+        name='booking-amendment-request',
+    ),
+    path(
+        'bookings/<uuid:pk>/amendments/<uuid:amendment_id>/',
+        BookingAmendmentDetailView.as_view(),
+        name='booking-amendment-detail',
+    ),
+    path(
+        'bookings/<uuid:pk>/amendments/<uuid:amendment_id>/approve/',
+        BookingAmendmentApproveView.as_view(),
+        name='booking-amendment-approve',
+    ),
+    path(
+        'bookings/<uuid:pk>/amendments/<uuid:amendment_id>/reject/',
+        BookingAmendmentRejectView.as_view(),
+        name='booking-amendment-reject',
+    ),
+    path('maintenance/', MaintenanceListCreateView.as_view(), name='maintenance-list'),
+    path(
+        'maintenance/<uuid:pk>/',
+        MaintenanceDetailView.as_view(),
+        name='maintenance-detail',
+    ),
+    path(
+        'maintenance/<uuid:pk>/reschedule/',
+        MaintenanceRescheduleView.as_view(),
+        name='maintenance-reschedule',
+    ),
+    path(
+        'maintenance/<uuid:pk>/start/',
+        MaintenanceStartView.as_view(),
+        name='maintenance-start',
+    ),
+    path(
+        'maintenance/<uuid:pk>/complete/',
+        MaintenanceCompleteView.as_view(),
+        name='maintenance-complete',
+    ),
+    path(
+        'maintenance/<uuid:pk>/cancel/',
+        MaintenanceCancelView.as_view(),
+        name='maintenance-cancel',
+    ),
+]
