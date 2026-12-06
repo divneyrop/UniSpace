@@ -39,6 +39,9 @@ Scope:
   `PASSWORD_RESET_TIMEOUT` and throttle rates, with placeholder values only.
 - Verify `python manage.py check --deploy` output is clean apart from documented,
   accepted warnings.
+- Document the release sequence in `docs/STATUS.md`: `migrate`, then
+  `python manage.py createcachetable` for BE-012's database throttle cache,
+  before serving traffic.
 
 Out of Scope:
 - CI/CD, backups, monitoring/alerting providers, log shipping and load testing.
