@@ -2,7 +2,6 @@
 
 - Status: Accepted
 - Date: 2026-12-05
-- Last reconciled: 2026-12-06 (branch HEAD `125a219`; documentation only)
 - Scope: MVP architecture and implemented baseline
 
 ## Context
@@ -166,8 +165,6 @@ checks are supplementary. They must not replace database enforcement.
 
 Pending requests do not reserve availability. Approved bookings reserve
 availability. Cancelled bookings stop blocking availability immediately.
-Completed bookings no longer satisfy the approved-only exclusion predicate and
-therefore do not block availability.
 
 Approved booking amendments preserve the original approved booking slot
 until the amendment is approved.
@@ -187,13 +184,7 @@ The booking implementation must use explicit action endpoints for:
 - Approval.
 - Rejection.
 - Cancellation.
-- Manual completion of an approved booking at or after its end time.
 - Amendment approval or rejection where applicable.
-
-Completion is reviewer-only (Institution Admin institution-wide, Campus
-Manager within assigned campuses), applies only to `approved` bookings whose
-`end_at` has passed, records an immutable `booking_completed` event, locks the
-shared Resource row, and is never performed by a background job.
 
 Ordinary create/update APIs must not allow clients to set approved,
 rejected, completed or reviewer fields.
@@ -225,37 +216,12 @@ The frontend will provide role-aware:
 - Institution, campus and building management.
 - Resource discovery and management.
 - Invitation management and acceptance.
-- Requester booking workflows: request, availability check, pending edit,
-  cancellation and history (implemented).
-- Reviewer booking approvals, approved-booking amendments, booking event
-  history and institution settings screens (not yet implemented).
+- Requester booking workflows (create, edit pending, cancel) for Lecturers and
+  Students; booking approval screens in later implementation.
 - Notification and analytics views in later implementation.
 
 Frontend navigation and permissions must mirror backend authorization,
 but backend authorization remains authoritative.
-
-### 12. Production settings
-
-Production uses the dedicated `config.settings.production` module.
-It forces `DEBUG=False` and fails startup unless:
-
-- `DJANGO_SECRET_KEY` has at least 50 characters.
-- `DJANGO_ALLOWED_HOSTS` is a non-empty comma-separated list of hostnames
-  without schemes, paths or wildcards.
-- `CSRF_TRUSTED_ORIGINS` is a non-empty comma-separated list of HTTPS
-  origins without paths or wildcards.
-- `DATABASE_URL` configures PostgreSQL with `sslmode=require`,
-  `verify-ca` or `verify-full` (defaulting to `require` when unspecified).
-
-Production redirects HTTP to HTTPS, trusts `X-Forwarded-Proto` from the
-hosting proxy, marks session and CSRF cookies secure, enables one-year
-HSTS, enables content-type sniffing protection, denies framing, and logs
-to stderr.
-
-`CORS_ALLOWED_ORIGINS` is loaded from base settings and defaults to
-localhost origins. Production deployment must override it with the
-explicit deployed frontend origin; the production settings module does
-not currently validate that this override is present.
 
 ## Consequences
 
@@ -270,8 +236,6 @@ not currently validate that this override is present.
 - PostgreSQL constraints provide the strongest available protection
   against concurrent overlapping bookings.
 - Resource lifecycle and availability remain conceptually separate.
-- Production settings fail fast for critical deployment secrets, host
-  configuration, HTTPS CSRF origins and PostgreSQL SSL configuration.
 
 ### Negative
 
@@ -312,9 +276,8 @@ Implemented and supported by repository code:
   exclusion constraint.
 - Transactional booking creation, pending edits, approval, rejection,
   cancellation and amendment services with immutable booking events.
-- Tenant- and campus-scoped booking, availability and booking-event REST APIs
-  that delegate lifecycle operations to those services, expose the reviewer-only
-  completion action, and reject protected client fields.
+- Tenant- and campus-scoped booking and availability REST APIs that delegate
+  lifecycle operations to those services and reject protected client fields.
 - Maintenance scheduling, rescheduling, explicit lifecycle services,
   tenant-scoped API actions (with filtering, detail event history, and
   `campus_timezone_not_configured` validation), and immutable maintenance events.
@@ -322,27 +285,29 @@ Implemented and supported by repository code:
   verification for booking-versus-maintenance operations.
 - Shared X-Institution-ID tenant resolution.
 - Institution, campus, building and resource APIs.
-- Resource, invitation, maintenance and requester booking frontend workflows
-  (Bootstrap 5 + Vitest component tests).
-- Migration structure including `bookings/0004` for the `booking_completed`
-  event type, SQLite application tests, and a recorded 131-case PostgreSQL run
-  from 2026-12-05. The current suites define 141 backend cases and 19 frontend
-  cases; they have not been re-run since the requester-booking (`230e0e4`) and
-  completion (`d54822b`) commits.
+- Resource, invitation, maintenance, and requester booking frontend workflows
+  on Bootstrap 5 with a custom CSS design system (Archivo/Newsreader, shared
+  tokens and surfaces) and 19 Vitest component tests.
+- Migration structure, SQLite application tests, and 131 PostgreSQL tests.
 
-Not implemented:
+Not implemented (ordered gap register in `STATUS.md` section 8.1):
 
-- Notifications.
+- Institution settings API.
+- Membership administration beyond the read-only list.
+- Notifications and email delivery configuration.
 - Analytics and reporting.
+- Password reset, login throttling, and generic audit events.
+- Health endpoint and complete production settings validation.
 
 ## Open Decisions
 
 No new architectural decisions are required for the implemented BE-005
 booking API. Future API additions must preserve the tenant scoping,
-domain-service, and shared availability-locking boundaries above.
-
-Deployment configuration must also supply the production CORS allowlist
-and preserve the forwarded-protocol header at the hosting proxy.
+domain-service, and shared availability-locking boundaries above. Two
+product/operational decisions are now settled: the first release reports booked
+hours and counts rather than a utilisation percentage until opening-hour
+calendars exist (TDD D-14 deferred), and email uses provider-agnostic SMTP with
+recorded delivery and command-driven retry (TDD D-16).
 
 ## References
 

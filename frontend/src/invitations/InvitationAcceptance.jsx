@@ -148,7 +148,7 @@ export default function InvitationAcceptance({ onContinue, token }) {
                 )}
                 <form className="login-form" onSubmit={handleAccept}>
                   {mode === 'existing' && !user ? (
-                    <>
+                    <div className="login-field">
                       <label htmlFor="login_password">Account password</label>
                       <input
                         autoComplete="current-password"
@@ -157,31 +157,37 @@ export default function InvitationAcceptance({ onContinue, token }) {
                         required
                         type="password"
                       />
-                    </>
+                    </div>
                   ) : !user ? (
                     <>
-                      <label htmlFor="first_name">First name</label>
-                      <input
-                        autoComplete="given-name"
-                        id="first_name"
-                        name="first_name"
-                        required
-                      />
-                      <label htmlFor="last_name">Last name</label>
-                      <input
-                        autoComplete="family-name"
-                        id="last_name"
-                        name="last_name"
-                        required
-                      />
-                      <label htmlFor="new_password">Create password</label>
-                      <input
-                        autoComplete="new-password"
-                        id="new_password"
-                        name="new_password"
-                        required
-                        type="password"
-                      />
+                      <div className="login-field">
+                        <label htmlFor="first_name">First name</label>
+                        <input
+                          autoComplete="given-name"
+                          id="first_name"
+                          name="first_name"
+                          required
+                        />
+                      </div>
+                      <div className="login-field">
+                        <label htmlFor="last_name">Last name</label>
+                        <input
+                          autoComplete="family-name"
+                          id="last_name"
+                          name="last_name"
+                          required
+                        />
+                      </div>
+                      <div className="login-field">
+                        <label htmlFor="new_password">Create password</label>
+                        <input
+                          autoComplete="new-password"
+                          id="new_password"
+                          name="new_password"
+                          required
+                          type="password"
+                        />
+                      </div>
                     </>
                   ) : null}
                   {error && <p className="form-error" role="alert">{error}</p>}

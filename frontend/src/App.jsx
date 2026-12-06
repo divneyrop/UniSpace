@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { useAuth } from './auth/useAuth.js'
 import InvitationAcceptance from './invitations/InvitationAcceptance.jsx'
 import InvitationManagementPanel from './invitations/InvitationManagementPanel.jsx'
@@ -52,6 +52,19 @@ function getInvitationToken() {
   return new URLSearchParams(window.location.hash.slice(1)).get('invite')
 }
 
+const daySheetRooms = ['B204', 'Lab 2B', 'LT1']
+
+const daySheetRows = [
+  { hour: '08', cells: [['', ''], ['', ''], ['Lecture', 'taken']] },
+  { hour: '09', cells: [['Seminar', 'taken'], ['', ''], ['Lecture', 'taken']] },
+  { hour: '10', cells: [['', ''], ['Lab session', 'taken'], ['Lecture', 'taken']] },
+  { hour: '11', cells: [['Seminar', 'taken'], ['Lab session', 'taken'], ['', '']] },
+  { hour: '12', cells: [['', ''], ['Requested', 'request'], ['Lecture', 'taken']] },
+  { hour: '13', cells: [['Tutorial', 'taken'], ['', ''], ['', '']] },
+  { hour: '14', cells: [['', ''], ['Lab session', 'taken'], ['Tutorial', 'taken']] },
+  { hour: '15', cells: [['', ''], ['', ''], ['Tutorial', 'taken']] },
+]
+
 function LoginForm() {
   const { error: authError, login } = useAuth()
   const [email, setEmail] = useState('')
@@ -74,58 +87,84 @@ function LoginForm() {
   }
 
   return (
-    <main className="login-page container-fluid d-flex align-items-center justify-content-center">
-      <section className="login-card card shadow-sm" aria-labelledby="login-title">
-        <div className="card-body p-4 p-md-5">
-          <a className="brand login-brand" href="#overview" aria-label="UniSpace home">
-            <span className="brand-mark" aria-hidden="true">U</span>
-            <span>UniSpace</span>
-          </a>
-          <p className="eyebrow mt-4">Campus resource management</p>
-          <h1 id="login-title">Welcome to UniSpace</h1>
-          <p className="login-intro">Sign in with your institutional account.</p>
+    <main className="login-page">
+      <div className="login-sheet" aria-hidden="true">
+        <p className="login-sheet-mark">UniSpace</p>
 
-          <form className="login-form" onSubmit={handleSubmit}>
-            <div>
-              <label className="form-label" htmlFor="email">Institutional email</label>
-              <input
-                autoComplete="username"
-                className="form-control"
-                id="email"
-                name="email"
-                onChange={(event) => setEmail(event.target.value)}
-                required
-                type="email"
-                value={email}
-              />
-            </div>
-
-            <div>
-              <label className="form-label" htmlFor="password">Password</label>
-              <input
-                autoComplete="current-password"
-                className="form-control"
-                id="password"
-                name="password"
-                onChange={(event) => setPassword(event.target.value)}
-                required
-                type="password"
-                value={password}
-              />
-            </div>
-
-            {(error || authError) && (
-              <p className="alert alert-danger mb-0" role="alert">
-                {error || authError}
-              </p>
-            )}
-
-            <button className="btn btn-primary w-100" disabled={isSubmitting} type="submit">
-              {isSubmitting ? 'Signing in…' : 'Sign in'}
-            </button>
-          </form>
-          <p className="security-note mb-0">Your sign-in is verified by UniSpace.</p>
+        <div className="day-sheet">
+          <span className="day-sheet-corner" />
+          {daySheetRooms.map((room) => (
+            <span className="day-sheet-room" key={room}>{room}</span>
+          ))}
+          {daySheetRows.map((row) => (
+            <Fragment key={row.hour}>
+              <span className="day-sheet-hour">{row.hour}</span>
+              {row.cells.map(([label, state], index) => (
+                <span
+                  className={`day-sheet-cell${state ? ` is-${state}` : ''}`}
+                  key={`${row.hour}-${daySheetRooms[index]}`}
+                >
+                  {label}
+                </span>
+              ))}
+            </Fragment>
+          ))}
         </div>
+
+        <p className="login-sheet-note">
+          Every room on the register, every hour accounted for.
+        </p>
+      </div>
+
+      <section className="login-card" aria-labelledby="login-title">
+        <a className="brand login-brand" href="#overview" aria-label="UniSpace home">
+          <span className="brand-mark" aria-hidden="true">U</span>
+          <span>UniSpace</span>
+        </a>
+        <p className="eyebrow mt-4">Campus resource management</p>
+        <h1 id="login-title">Welcome to UniSpace</h1>
+        <p className="login-intro">Sign in with your institutional account.</p>
+
+        <form className="login-form" onSubmit={handleSubmit}>
+          <div className="login-field">
+            <label className="form-label" htmlFor="email">Institutional email</label>
+            <input
+              autoComplete="username"
+              className="form-control"
+              id="email"
+              name="email"
+              onChange={(event) => setEmail(event.target.value)}
+              required
+              type="email"
+              value={email}
+            />
+          </div>
+
+          <div className="login-field">
+            <label className="form-label" htmlFor="password">Password</label>
+            <input
+              autoComplete="current-password"
+              className="form-control"
+              id="password"
+              name="password"
+              onChange={(event) => setPassword(event.target.value)}
+              required
+              type="password"
+              value={password}
+            />
+          </div>
+
+          {(error || authError) && (
+            <p className="alert alert-danger mb-0" role="alert">
+              {error || authError}
+            </p>
+          )}
+
+          <button className="btn btn-primary w-100" disabled={isSubmitting} type="submit">
+            {isSubmitting ? 'Signing in…' : 'Sign in'}
+          </button>
+        </form>
+        <p className="security-note mb-0">Your institution manages your UniSpace access.</p>
       </section>
     </main>
   )
@@ -317,10 +356,10 @@ function Workspace() {
             />
           ) : activeView === 'overview' ? (
             <>
-              <p className="eyebrow">Authenticated workspace</p>
+              <p className="eyebrow">Your workspace</p>
               <h1>Hello, {user.first_name || user.email}</h1>
               <p className="content-intro">
-                Your account details were loaded from the UniSpace API.
+                Your membership and institution details, as UniSpace holds them.
               </p>
               {activeMembership ? (
                 <div className="summary-card card">
@@ -341,7 +380,7 @@ function Workspace() {
               <p className="eyebrow">Role-aware navigation</p>
               <h1>{selectedNavigationItem?.label}</h1>
               <p className="content-intro">
-                This section will be connected when its backend API is available.
+                This section is still being connected.
               </p>
             </>
           )}

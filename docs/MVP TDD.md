@@ -112,7 +112,7 @@ The MVP should demonstrate that it can:
 ┌────────────────────────────────────────────────────────────┐
 │                        Web Browser                         │
 │                                                            │
-│                    React + Vite + MUI                      │
+│                 React + Vite + Bootstrap 5                 │
 │                 Axios API client / Router                  │
 └──────────────────────────────┬─────────────────────────────┘
                                │ HTTPS / JSON / JWT
@@ -250,7 +250,8 @@ the MVP unless a demonstrated requirement justifies them.
   React               Component-based user interface
   Vite                Frontend development and build tooling
   Axios               HTTP client
-  Material UI (MUI)   UI component library
+  Bootstrap 5         UI component and layout framework
+  Custom CSS          Design tokens, typography and surface styling
 
 **Recommended additions, subject to implementation needs:**
 
@@ -545,6 +546,42 @@ Recommended API behaviour:
 -   Authentication errors must not disclose whether an email address
     exists.
 
+Implemented password reset contract (BE-012):
+
+- `POST /api/v1/auth/password-reset/` accepts `email` and always returns `200`
+  with the same generic message, whether the address is unknown, inactive, or
+  attached to a suspended membership. Only an active user with an active
+  membership on an active institution receives an email.
+- The email links to `FRONTEND_BASE_URL/#reset?uid=<uid>&token=<token>` using
+  Django's `default_token_generator`. `PASSWORD_RESET_TIMEOUT` defaults to 3600
+  seconds (configurable, minimum 60). Tokens are single-use because they derive
+  from the password hash, so a successful reset invalidates the link.
+- `POST /api/v1/auth/password-reset/confirm/` accepts `uid`, `token` and
+  `new_password`, validates the token and Django password validators, and
+  returns `204`. Invalid, expired, reused, tampered and unknown tokens all
+  return `400` with the same body and code `invalid_password_reset`; empty uid
+  or token values are accepted by the serializer so they take the same path.
+- Email failures are logged without the token, uid or link and never change the
+  response.
+
+Implemented authentication throttling (BE-012):
+
+- Login uses `auth_login` (default `10/min` per client IP), the reset request
+  `auth_password_reset` (default `5/hour`) and reset confirmation
+  `auth_password_reset_confirm` (default `10/hour`) through DRF's scoped
+  throttle. Rates come from `AUTH_LOGIN_THROTTLE_RATE`,
+  `AUTH_PASSWORD_RESET_THROTTLE_RATE` and
+  `AUTH_PASSWORD_RESET_CONFIRM_THROTTLE_RATE`, and are read from settings on
+  each request so environment overrides need no code change.
+- `CACHES['default']` is Django's `DatabaseCache` on table
+  `unispace_throttle_cache`, so throttle counters are shared by every worker.
+  Deployment runs `python manage.py createcachetable` before serving traffic
+  (the table is not a migration); the test runner mirrors that step.
+- If the cache table is missing, throttled endpoints return `503` with code
+  `throttle_cache_unavailable` and a clear instruction, instead of a generic
+  500 or a silent limit bypass. Throttled requests otherwise return `429` with
+  `Retry-After` and no account detail; other endpoints remain unthrottled.
+
 **Browser token storage decision:** Do not casually store long-lived
 refresh tokens in `localStorage`. A safer production design is to keep
 refresh tokens in `HttpOnly`, `Secure`, appropriately `SameSite` cookies
@@ -601,6 +638,7 @@ erDiagram
     BOOKING ||--o{ BOOKING_AMENDMENT : amended_by
     RESOURCE ||--o{ MAINTENANCE_RECORD : has
     USER ||--o{ NOTIFICATION : receives
+    NOTIFICATION ||--o{ EMAIL_DELIVERY : delivered_as
     INSTITUTION ||--o{ INSTITUTION_SETTING : configures
 ```
 
@@ -857,19 +895,42 @@ state including intervals, and any supplied reason.
 
 #### Notification
 
-Suggested fields:
+Implemented fields (BE-009):
 
--   `id`
--   `user_id`
--   `type`
--   `message` or structured payload
--   `is_read`
--   `created_at`
--   `read_at` --- nullable
+-   `id` --- UUID primary key.
+-   `user_id` --- recipient; cascade-deletes with the user.
+-   `institution_id` --- tenant scope; `PROTECT`.
+-   `type` --- `booking_submitted`, `booking_approved`, `booking_rejected`,
+    `booking_cancelled`, `amendment_requested`, `amendment_approved`,
+    `amendment_rejected`.
+-   `message` --- plain-text summary rendered at creation time in the campus
+    timezone.
+-   `target_type` / `target_id` --- object reference (currently `booking`)
+    rather than an embedded record.
+-   `source_event_id` --- the `BookingEvent` that produced the notification;
+    `PROTECT`, nullable for future non-booking notices.
+-   `is_read`, `created_at`, `read_at` --- nullable `read_at` set on first read.
 
-Do not place sensitive data in notification text unnecessarily. Consider
-storing a target object reference (for example, booking ID) rather than
-embedding a full record.
+Unique `(user, source_event)` prevents duplicate notifications for the same
+lifecycle event, and an index on `(user, is_read, -created_at)` serves the
+unread badge and newest-first list. Do not place sensitive data in
+notification text unnecessarily.
+
+#### EmailDelivery
+
+Implemented fields (BE-010): one row per notification-to-recipient email.
+
+-   `id` --- UUID primary key.
+-   `notification_id` --- `PROTECT`, so delivery history outlives no
+    notification.
+-   `recipient` --- email address resolved at notification creation time.
+-   `subject`, `body` --- rendered message payload.
+-   `status` --- `pending`, `sent`, `failed`.
+-   `attempts`, `last_error` --- retry bookkeeping; the error is truncated to
+    500 characters and never contains credentials.
+-   `created_at`, `sent_at` --- nullable `sent_at` on success.
+
+Index on `(status, created_at)` serves the retry command.
 
 #### AuditEvent
 
@@ -996,16 +1057,10 @@ a high-risk area.
 ```
 
 For MVP v1, pending requests may be approved, rejected, or cancelled.
-Approved bookings may be cancelled before their start time. Nothing
-automatically transitions an elapsed booking to `completed`; without action it
-remains `approved` as a historical record.
-
-A manual completion action is implemented and exposed as
-`POST /bookings/{id}/complete/`. It is reviewer-only (Institution Admin
-anywhere in the institution, Campus Manager within assigned campuses), applies
-only while the booking is `approved` and only at or after `end_at`, locks the
-shared Resource row, and records a `booking_completed` event. No background
-job marks bookings completed.
+Approved bookings may be cancelled before their start time. Do not
+automatically transition an elapsed booking to `completed`; it may remain
+`approved` as a historical record. A manual completion action is not
+required for v1.
 
 ### 9.2 Confirmed time and tenant semantics
 
@@ -1221,36 +1276,112 @@ bypass lifecycle validation, availability checks, or event history.
 -   In-app notifications.
 -   Email notifications.
 
-### 10.2 Notification events
+Both channels are implemented: BE-009 for in-app records and the notification
+API, BE-010 for email delivery.
 
-Initial events:
+### 10.2 Notification events and recipients (confirmed)
 
--   Booking submitted (optional notification to approvers).
--   Booking approved.
--   Booking rejected.
--   Booking cancelled.
--   Maintenance notice affecting a relevant resource or booking.
--   Booking reminder, if reminder timing is agreed and scheduled
-    execution is configured.
+Notifications are derived from immutable `BookingEvent` records, never from
+view code, so a transition that rolls back produces nothing.
 
-### 10.3 Recommended implementation
+  ---------------------------------------------------------------------------------------
+  Source event                Notification type        Recipients
+  --------------------------- ------------------------ ----------------------------------
+  `booking_created`           `booking_submitted`      Active Institution Admins of the
+                                                       institution plus active Campus
+                                                       Managers assigned to the booking's
+                                                       campus; the acting user is excluded
 
-1.  Commit the business transaction.
-2.  Create an in-app notification record.
-3.  Trigger email delivery only after the transaction commits.
-4.  Record delivery status and failure information without exposing
-    secrets.
-5.  Make email delivery retryable.
+  `booking_approved`          `booking_approved`       The requester
 
-A simple synchronous email implementation may be acceptable for a local
-prototype, but production email delivery should not make booking
-approval depend on an external mail server being available.
+  `booking_rejected`          `booking_rejected`       The requester; the message carries
+                                                       the rejection reason
 
-**Open decision:** A durable background worker (for example, Celery +
-Redis) is not in the MVP stack. Decide whether to begin with a
-provider/API integration and scheduled platform job, or introduce a task
-queue when reminders and delivery volume require it. Do not claim
-reliable scheduled reminders until a scheduler exists.
+  `booking_cancelled`         `booking_cancelled`      The requester
+
+  `amendment_requested`       `amendment_requested`    The same reviewer set as a new
+                                                       booking
+
+  `amendment_approved` /      `amendment_approved` /   The requester
+  `amendment_rejected`        `amendment_rejected`
+  ---------------------------------------------------------------------------------------
+
+Recipient resolution rules:
+
+-   Reviewer notifications require an `active` membership on an `active`
+    institution and an active user. Institution Admins are institution-wide;
+    Campus Managers must have a `MembershipCampus` assignment for the
+    booking's campus.
+-   The requester is resolved through `booking.requester_membership`, so the
+    tenant context is the one the booking was made in. A suspended membership
+    or inactive user receives nothing.
+-   The actor of the event never notifies themselves.
+-   Maintenance notices and booking reminders remain out of scope until a
+    scheduler exists.
+
+### 10.3 In-app notification contract (BE-009)
+
+Creation:
+
+1. The booking or maintenance service writes its `BookingEvent` inside the
+   business transaction.
+2. `_record_event` schedules `notify_booking_event(event_id)` with
+   `transaction.on_commit`, importing the notifications service lazily to keep
+   the app dependency one-directional.
+3. The callback resolves recipients, formats the interval in the campus
+   timezone (falling back to UTC when unconfigured), and creates one
+   `Notification` per recipient with `get_or_create` on `(user, source_event)`.
+4. Failures are logged and swallowed: notification problems must never fail a
+   committed booking.
+
+API (user-owned, no `X-Institution-ID` required, authenticated users only):
+
+- `GET /api/v1/notifications/` --- the caller's notifications only, filterable
+  by `is_read` and `type`, searchable on `message`, ordered newest first, and
+  paginated like every other list.
+- `POST /api/v1/notifications/{id}/read/` --- marks one of the caller's own
+  notifications read; idempotent, returns the notification. Another user's id
+  returns `404`.
+- `POST /api/v1/notifications/read-all/` --- marks every unread notification of
+  the caller read and returns `{"updated": n}`.
+- `GET /api/v1/notifications/unread-count/` --- `{"unread_count": n}` for the
+  unread badge.
+
+Notification deletion, preferences and retention policy remain out of scope.
+
+### 10.4 Email delivery pipeline contract (BE-010)
+
+Ordering:
+
+1. The booking transaction commits.
+2. The `on_commit` callback creates the `Notification` rows.
+3. Each new notification immediately creates one `EmailDelivery` row
+   (`pending`) using the recipient address captured at creation time, then
+   sends it synchronously.
+4. A failed send records `status = failed`, increments `attempts`, stores a
+   truncated error and logs a warning. Nothing is raised to the caller, and no
+   booking state changes.
+
+Retry:
+
+- `python manage.py send_pending_emails [--limit N]` re-sends `pending` and
+  `failed` deliveries oldest first, incrementing `attempts` and updating
+  `last_error`. `sent` rows are never re-sent, so retries are idempotent.
+- Invitation email uses the same SMTP configuration and is sent after the
+  invitation transaction commits.
+
+Configuration (environment, documented in `backend/.env.example`):
+
+- `EMAIL_BACKEND` --- console backend in development, SMTP in production.
+- `EMAIL_HOST`, `EMAIL_PORT` (default 587), `EMAIL_HOST_USER`,
+  `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS` (default on), `EMAIL_TIMEOUT`
+  (default 10 seconds).
+- `DEFAULT_FROM_EMAIL` and `FRONTEND_BASE_URL` for message bodies and links.
+
+A provider-agnostic SMTP configuration is the confirmed v1 decision (D-16).
+Delivery is synchronous after commit; a durable worker, scheduled reminders and
+provider APIs stay out of the MVP stack. Do not claim reliable scheduled
+reminders until a scheduler exists.
 
 ------------------------------------------------------------------------
 
@@ -1320,6 +1451,69 @@ Use Django ORM aggregation and database queries initially. Add indexes
 and inspect query plans for expensive reports. Cache only after
 measurement demonstrates a need.
 
+**MVP v1 reporting decision (2026-12-06):** the first release reports approved
+booking counts, booked hours, most/least-used resources, peak periods and
+campus activity only. The utilisation percentage is deferred because no
+opening-hour, closure or holiday calendars exist to define available hours;
+D-14's denominator question is postponed, not answered, until that phase.
+
+### 11.5 Analytics API contract (BE-011)
+
+Read-only endpoints under `/api/v1/analytics/`. Each requires authentication and
+an `active` Institution Admin or Campus Manager membership on an active
+institution; Lecturers and Students receive `403`, and platform-admin status
+grants no tenant bypass.
+
+  ------------------------------------------------------------------------------------
+  Endpoint                          Returns
+  --------------------------------- --------------------------------------------------
+  `GET /analytics/overview/`        Active resources, approved bookings, booked
+                                    hours, pending demand and the window; metadata
+                                    `"utilisation": "deferred"`
+
+  `GET /analytics/resources/`       One row per active resource with approved
+                                    booking count and booked hours; supports
+                                    `ordering` and `limit`
+
+  `GET /analytics/peak-periods/`    Weekday x hour buckets in campus-local time and
+                                    the single peak bucket
+
+  `GET /analytics/campuses/`        Approved booking count and booked hours per
+                                    campus in scope
+  ------------------------------------------------------------------------------------
+
+Common query parameters: `start` and `end` (offset-aware ISO-8601, defaulting to
+the last 30 days ending now, maximum window 366 days), `campus_id`,
+`building_id` and `resource_type_id`. `ordering` accepts `booked_hours`,
+`-booked_hours`, `resource_name` or `-resource_name` with a deterministic
+resource-name tiebreak; `limit` is a positive integer.
+
+Metric rules for v1:
+
+- Approved booking count counts approved bookings whose interval intersects the
+  window; booked hours sum approved durations clipped to the window and rounded
+  to two decimals. Adjacent bookings contribute nothing and are not counted.
+- Rejected, cancelled and maintenance intervals never contribute. Pending
+  bookings appear only as `pending_demand` in the overview.
+- Active resources with zero approved bookings report zero values and sort into
+  the least-used ordering.
+- Peak buckets always use each booking's campus timezone, never the server or
+  browser timezone; the highest bucket wins and ties resolve to the earliest
+  weekday/hour. An unconfigured campus timezone returns `400` with the shared
+  code `campus_timezone_not_configured` and no partial report.
+- No utilisation percentage, available hours or denominator is exposed in v1.
+
+Errors follow the existing domain shape `{"code", "detail"}`:
+`invalid_analytics_query` (`400`) for malformed windows, UUIDs, ordering or
+limits, and `analytics_not_found` (`404`) for campus, building or resource-type
+identifiers outside the caller's scope, including other institutions' ids.
+
+Queries live in `apps/analytics/selectors.py` and use ORM aggregation with
+Python clipping only. No models or warehouse are added. The overview endpoint
+runs four queries (membership, scoped resources, approved rows, pending count);
+the approved-booking exclusion index and existing resource/campus indexes serve
+these filters, so no new index was added.
+
 ------------------------------------------------------------------------
 
 ## 12. REST API design
@@ -1384,9 +1578,7 @@ serializers and tests.
                                       `POST /bookings/{id}/cancel/`
 
   Booking review                      `POST /bookings/{id}/approve/`, `POST /bookings/{id}/reject/`
-                                      (rejection requires a reason),
-                                      `POST /bookings/{id}/complete/` (reviewer-only,
-                                      only after `end_at`)
+                                      (rejection requires a reason)
 
   Approved-booking amendments         `POST /bookings/{id}/amendments/`,
                                       `POST /bookings/{id}/amendments/{amendment_id}/approve/`,
@@ -1399,14 +1591,14 @@ serializers and tests.
                                       `POST /maintenance/{id}/complete/`,
                                       `POST /maintenance/{id}/cancel/`
 
-  Notifications                       `GET /notifications/`, `POST /notifications/{id}/read/`,
-                                      `POST /notifications/read-all/`
+  Notifications                       `GET /notifications/`,
+                                      `POST /notifications/{id}/read/`,
+                                      `POST /notifications/read-all/`,
+                                      `GET /notifications/unread-count/`
 
-  Analytics                           `GET /analytics/overview/`, `GET /analytics/utilisation/`,
-                                      `GET /analytics/resources/`, `GET /analytics/peak-periods/`,
-                                      `GET /analytics/campuses/`
-
-  Booking history                     `GET /bookings/{id}/events/`
+  Analytics                           `GET /analytics/overview/`, `GET /analytics/resources/`,
+                                      `GET /analytics/peak-periods/`, `GET /analytics/campuses/`
+                                      (no `/analytics/utilisation/` in v1)
   -------------------------------------------------------------------------------------------------
 
 Maintenance route structure, filters, detail event history, and
@@ -1421,14 +1613,15 @@ Institution Admins and assigned Campus Managers may review within scope.
 Availability reports free only when neither approved bookings nor blocking
 maintenance overlaps the requested interval.
 
-The requester frontend (`frontend/src/bookings/BookingWorkspace.jsx`) is
-implemented against these routes: active-resource catalog, availability check,
-submission, pending-request edits, reasoned cancellation, status filtering,
-pagination and booking history, with campus-local time input and display.
-Reviewer approvals, approved-booking amendments and the booking event timeline
-are not yet rendered in the frontend. Completion
-(`POST /bookings/{id}/complete/`) requires an `approved` booking whose `end_at`
-has passed and records a `booking_completed` event.
+Implemented in the repository: authentication, current-user context, campuses,
+buildings, campus assignments, memberships (list only), invitations, resources,
+resource types, resource features, bookings, booking review, booking
+amendments, availability, maintenance, notifications (including the unread
+count), analytics reporting, non-enumerating password reset and scoped
+login/reset throttling. Not yet implemented: institution settings
+(`GET/PATCH /institutions/{id}/`) and membership administration beyond the
+read-only list. The ordered backend gap register with frontend dependencies
+lives in `STATUS.md` section 8.1.
 
 ### 12.3 HTTP status guidance
 
@@ -1672,7 +1865,8 @@ tenant isolation and access control as core requirements.
 -   Strict CORS allowlist for known frontend origins.
 -   Appropriate CSRF protection for cookie-based authentication.
 -   Short-lived access tokens and a documented refresh strategy.
--   Rate limiting for login and password reset endpoints.
+-   Rate limiting for login and password reset endpoints, implemented as
+    scoped DRF throttles backed by the shared database cache table.
 -   Server-side role, institution, and campus checks.
 -   Input validation and safe error responses.
 -   Audit records for sensitive administrative actions.
@@ -1680,11 +1874,6 @@ tenant isolation and access control as core requirements.
 -   Database backups and a tested restore procedure.
 -   Production `DEBUG=False`, secure host configuration, and secure
     cookies.
--   Production settings must fail startup when the secret, allowed hosts,
-    HTTPS CSRF origins, PostgreSQL database URL, or supported database SSL
-    mode is missing or invalid.
--   Enable HTTPS redirection, secure session and CSRF cookies, HSTS,
-    content-type sniffing protection, and frame denial in production.
 -   Avoid logging passwords, tokens, or sensitive personal information.
 
 ### 15.2 Data minimisation
@@ -1838,37 +2027,19 @@ variables may include:
 
 ``` dotenv
 DJANGO_SECRET_KEY=
+DJANGO_DEBUG=False
 DJANGO_ALLOWED_HOSTS=
 DATABASE_URL=
-DATABASE_SSL_REQUIRE=
-DATABASE_CONN_MAX_AGE=
 CORS_ALLOWED_ORIGINS=
 CSRF_TRUSTED_ORIGINS=
-EMAIL_BACKEND=
+JWT_ACCESS_TOKEN_LIFETIME_MINUTES=
+JWT_REFRESH_TOKEN_LIFETIME_DAYS=
+EMAIL_HOST=
+EMAIL_PORT=
+EMAIL_HOST_USER=
+EMAIL_HOST_PASSWORD=
 DEFAULT_FROM_EMAIL=
-FRONTEND_BASE_URL=
-INVITATION_EXPIRY_DAYS=
 ```
-
-For production, select `config.settings.production`. It forces
-`DEBUG=False` and requires `DJANGO_SECRET_KEY` to contain at least 50
-characters, a non-empty `DJANGO_ALLOWED_HOSTS` list of hostnames (no
-schemes, paths, or wildcards), and a non-empty `CSRF_TRUSTED_ORIGINS` list
-of HTTPS origins (no paths or wildcards). `DATABASE_URL` must configure
-PostgreSQL and use `sslmode=require`, `verify-ca`, or `verify-full`;
-when no mode is supplied, production uses `require`.
-
-Set `CORS_ALLOWED_ORIGINS` to the exact deployed frontend origins. The
-base settings default this value to localhost origins, so production
-deployment must override it. The forwarded-protocol header must be
-preserved by the proxy because production trusts
-`X-Forwarded-Proto` when enforcing HTTPS.
-
-`DJANGO_DEBUG` is a development/base setting and does not enable debug
-mode in production. `DATABASE_SSL_REQUIRE` and
-`DATABASE_CONN_MAX_AGE` are supported by the base settings; the
-production settings additionally enforce PostgreSQL and an accepted SSL
-mode.
 
 Frontend `.env.example`:
 
@@ -1881,14 +2052,12 @@ production settings at startup.
 
 ### 17.3 Deployment checklist
 
-**Backend --- Render** - Select `config.settings.production` for the
-web process and migration/release commands. - Configure build and start
-commands. - Install dependencies from locked/controlled requirement
-files. - Set required production environment variables and the exact
-frontend CORS origin. - Run migrations as a controlled release step. -
-Preserve `X-Forwarded-Proto` for secure proxy handling. - Configure
-health checks and application logs. - Verify static/admin assets if
-Django admin is used.
+**Backend --- Render** - Configure build and start commands. - Install
+dependencies from locked/controlled requirement files. - Set environment
+variables. - Run migrations as a controlled release step. - Configure
+allowed hosts, CORS, CSRF and HTTPS settings. - Configure health checks
+and application logs. - Verify static/admin assets if Django admin is
+used.
 
 **Database --- Neon** - Create separate development/staging/production
 databases or branches as appropriate. - Use a least-privilege
@@ -1899,10 +2068,9 @@ support for the PostgreSQL extension required by the chosen booking
 exclusion constraint.
 
 **Frontend --- Vercel** - Configure the production API base URL. -
-Configure SPA route fallback if required by the router. - Register the
-HTTPS frontend origin in backend `CORS_ALLOWED_ORIGINS` and
-`CSRF_TRUSTED_ORIGINS`. - Ensure no server secrets are exposed through
-`VITE_` variables.
+Configure SPA route fallback if required by the router. - Restrict
+production origins in backend CORS settings. - Ensure no server secrets
+are exposed through `VITE_` variables.
 
 ### 17.4 Operational readiness
 
@@ -2091,9 +2259,9 @@ phase. Do not silently convert assumptions into product policy.
                     be used?                    production notification   
                                                 rollout                   
 
-  D-17              What is the password reset  Secure email-based reset, Phase 1
-                    and account recovery        with operational fallback 
-                    policy?                                               
+  D-17              What is the password reset  Resolved: non-enumerating
+                    and account recovery        email reset, single-use
+                    policy?                     60-minute token
 
   D-18              What are data retention and Obtain institutional and  Before production
                     deletion rules?             legal approval            
@@ -2181,9 +2349,8 @@ The following starting decisions are confirmed for the first implementation:
   hours, holiday calendars, and special operating-day rules are also
   deferred.
 -   **History:** Do not run a background job to mark bookings completed
-  in v1. Elapsed approved bookings remain approved unless a reviewer uses
-  the manual completion action. Completion is reviewer-only, allowed only at
-  or after `end_at`, and records a `booking_completed` event.
+  in v1. Past approved bookings may remain approved as historical
+  records.
 -   **Limits:** Platform maximum duration is 4 hours and platform
   maximum advance window is 60 days. Institution and campus policies
   may tighten these limits but may never loosen them; the strictest
@@ -2287,7 +2454,7 @@ that the backend may later reject.
     enhancements.
 -   **UniSpace MVP Scope:** Agreed initial module list and stack:
     Django, Django REST Framework, PostgreSQL, Simple JWT, React, Vite,
-    Axios, Material UI, Render, Vercel, and Neon.
+    Axios, Bootstrap 5 with custom CSS, Render, Vercel, and Neon.
 
 Keep this TDD aligned with the SRS. When a product decision changes,
 update the relevant requirement, decision record, model/API design, and
