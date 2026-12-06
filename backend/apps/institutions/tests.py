@@ -510,6 +510,90 @@ class InstitutionHierarchyApiTests(TestCase):
         self.assigned_campus.refresh_from_db()
         self.assertEqual(self.assigned_campus.timezone, 'America/New_York')
 
+    def test_campus_timezone_locks_once_operational_records_exist(self):
+        from datetime import timedelta
+        from django.utils import timezone as dj_timezone
+        from apps.bookings.models import Booking, MaintenanceRecord
+        from apps.resources.models import Resource, ResourceType
+
+        self.client.force_authenticate(self.admin)
+        headers = {'HTTP_X_INSTITUTION_ID': str(self.first_institution.id)}
+
+        self.assigned_campus.timezone = 'America/New_York'
+        self.assigned_campus.save(update_fields=['timezone'])
+        changed_before_records = self.client.patch(
+            reverse('campus-detail', args=[self.assigned_campus.id]),
+            {'timezone': 'Africa/Nairobi'},
+            format='json',
+            **headers,
+        )
+        self.assertEqual(changed_before_records.status_code, 200)
+
+        building = Building.objects.create(
+            campus=self.assigned_campus,
+            name='Science Block',
+        )
+        resource_type = ResourceType.objects.create(name='Lecture Hall')
+        resource = Resource.objects.create(
+            building=building,
+            resource_type=resource_type,
+            name='Hall A',
+        )
+        start_at = dj_timezone.now() + timedelta(days=2)
+        Booking.objects.create(
+            resource=resource,
+            requester_membership=self.admin_membership,
+            start_at=start_at,
+            end_at=start_at + timedelta(hours=1),
+            purpose='Lecture',
+        )
+
+        locked_by_booking = self.client.patch(
+            reverse('campus-detail', args=[self.assigned_campus.id]),
+            {'timezone': 'Europe/London'},
+            format='json',
+            **headers,
+        )
+        idempotent_same = self.client.patch(
+            reverse('campus-detail', args=[self.assigned_campus.id]),
+            {'timezone': 'Africa/Nairobi'},
+            format='json',
+            **headers,
+        )
+        self.assertEqual(locked_by_booking.status_code, 400)
+        self.assertIn('timezone', locked_by_booking.data)
+        self.assertEqual(idempotent_same.status_code, 200)
+        self.assigned_campus.refresh_from_db()
+        self.assertEqual(self.assigned_campus.timezone, 'Africa/Nairobi')
+
+        self.unassigned_campus.timezone = 'Africa/Nairobi'
+        self.unassigned_campus.save(update_fields=['timezone'])
+        other_building = Building.objects.create(
+            campus=self.unassigned_campus,
+            name='Annex',
+        )
+        other_resource = Resource.objects.create(
+            building=other_building,
+            resource_type=resource_type,
+            name='Annex Room',
+        )
+        MaintenanceRecord.objects.create(
+            resource=other_resource,
+            issue='AC service',
+            start_at=start_at,
+            end_at=start_at + timedelta(hours=1),
+            created_by=self.admin,
+            _service_write_token=MaintenanceRecord._SERVICE_WRITE_TOKEN,
+        )
+        locked_by_maintenance = self.client.patch(
+            reverse('campus-detail', args=[self.unassigned_campus.id]),
+            {'timezone': 'UTC'},
+            format='json',
+            **headers,
+        )
+        self.assertEqual(locked_by_maintenance.status_code, 400)
+        self.assertIn('timezone', locked_by_maintenance.data)
+
     def test_campus_manager_cannot_create_campus_or_change_server_fields(self):
         self.client.force_authenticate(self.manager)
         headers = {'HTTP_X_INSTITUTION_ID': str(self.first_institution.id)}
