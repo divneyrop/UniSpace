@@ -116,57 +116,55 @@ function LoginForm() {
         </p>
       </div>
 
-      <section className="login-card card" aria-labelledby="login-title">
-        <div className="card-body">
-          <a className="brand login-brand" href="#overview" aria-label="UniSpace home">
-            <span className="brand-mark" aria-hidden="true">U</span>
-            <span>UniSpace</span>
-          </a>
-          <p className="eyebrow mt-4">Campus resource management</p>
-          <h1 id="login-title">Welcome to UniSpace</h1>
-          <p className="login-intro">Sign in with your institutional account.</p>
+      <section className="login-card" aria-labelledby="login-title">
+        <a className="brand login-brand" href="#overview" aria-label="UniSpace home">
+          <span className="brand-mark" aria-hidden="true">U</span>
+          <span>UniSpace</span>
+        </a>
+        <p className="eyebrow mt-4">Campus resource management</p>
+        <h1 id="login-title">Welcome to UniSpace</h1>
+        <p className="login-intro">Sign in with your institutional account.</p>
 
-          <form className="login-form" onSubmit={handleSubmit}>
-            <div>
-              <label className="form-label" htmlFor="email">Institutional email</label>
-              <input
-                autoComplete="username"
-                className="form-control"
-                id="email"
-                name="email"
-                onChange={(event) => setEmail(event.target.value)}
-                required
-                type="email"
-                value={email}
-              />
-            </div>
+        <form className="login-form" onSubmit={handleSubmit}>
+          <div className="login-field">
+            <label className="form-label" htmlFor="email">Institutional email</label>
+            <input
+              autoComplete="username"
+              className="form-control"
+              id="email"
+              name="email"
+              onChange={(event) => setEmail(event.target.value)}
+              required
+              type="email"
+              value={email}
+            />
+          </div>
 
-            <div>
-              <label className="form-label" htmlFor="password">Password</label>
-              <input
-                autoComplete="current-password"
-                className="form-control"
-                id="password"
-                name="password"
-                onChange={(event) => setPassword(event.target.value)}
-                required
-                type="password"
-                value={password}
-              />
-            </div>
+          <div className="login-field">
+            <label className="form-label" htmlFor="password">Password</label>
+            <input
+              autoComplete="current-password"
+              className="form-control"
+              id="password"
+              name="password"
+              onChange={(event) => setPassword(event.target.value)}
+              required
+              type="password"
+              value={password}
+            />
+          </div>
 
-            {(error || authError) && (
-              <p className="alert alert-danger mb-0" role="alert">
-                {error || authError}
-              </p>
-            )}
+          {(error || authError) && (
+            <p className="alert alert-danger mb-0" role="alert">
+              {error || authError}
+            </p>
+          )}
 
-            <button className="btn btn-primary w-100" disabled={isSubmitting} type="submit">
-              {isSubmitting ? 'Signing in…' : 'Sign in'}
-            </button>
-          </form>
-          <p className="security-note mb-0">Your institution manages your UniSpace access.</p>
-        </div>
+          <button className="btn btn-primary w-100" disabled={isSubmitting} type="submit">
+            {isSubmitting ? 'Signing in…' : 'Sign in'}
+          </button>
+        </form>
+        <p className="security-note mb-0">Your institution manages your UniSpace access.</p>
       </section>
     </main>
   )

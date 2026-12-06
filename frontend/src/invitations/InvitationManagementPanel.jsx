@@ -192,9 +192,11 @@ export default function InvitationManagementPanel({ institutionId, role }) {
               <li key={invitation.id}>
                 <div>
                   <strong>{invitation.email}</strong>
-                  <span>{invitation.role.replaceAll('_', ' ')}</span>
+                  <span className="invitation-role">
+                    {invitation.role.replaceAll('_', ' ')}
+                  </span>
                   <small>
-                    {invitation.status}
+                    <span className="invitation-status">{invitation.status}</span>
                     {invitation.campuses.length
                       ? ` · ${invitation.campuses.map((campus) => campus.name).join(', ')}`
                       : ''}
