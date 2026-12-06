@@ -602,6 +602,7 @@ erDiagram
     BOOKING ||--o{ BOOKING_AMENDMENT : amended_by
     RESOURCE ||--o{ MAINTENANCE_RECORD : has
     USER ||--o{ NOTIFICATION : receives
+    NOTIFICATION ||--o{ EMAIL_DELIVERY : delivered_as
     INSTITUTION ||--o{ INSTITUTION_SETTING : configures
 ```
 
@@ -858,19 +859,42 @@ state including intervals, and any supplied reason.
 
 #### Notification
 
-Suggested fields:
+Implemented fields (BE-009):
 
--   `id`
--   `user_id`
--   `type`
--   `message` or structured payload
--   `is_read`
--   `created_at`
--   `read_at` --- nullable
+-   `id` --- UUID primary key.
+-   `user_id` --- recipient; cascade-deletes with the user.
+-   `institution_id` --- tenant scope; `PROTECT`.
+-   `type` --- `booking_submitted`, `booking_approved`, `booking_rejected`,
+    `booking_cancelled`, `amendment_requested`, `amendment_approved`,
+    `amendment_rejected`.
+-   `message` --- plain-text summary rendered at creation time in the campus
+    timezone.
+-   `target_type` / `target_id` --- object reference (currently `booking`)
+    rather than an embedded record.
+-   `source_event_id` --- the `BookingEvent` that produced the notification;
+    `PROTECT`, nullable for future non-booking notices.
+-   `is_read`, `created_at`, `read_at` --- nullable `read_at` set on first read.
 
-Do not place sensitive data in notification text unnecessarily. Consider
-storing a target object reference (for example, booking ID) rather than
-embedding a full record.
+Unique `(user, source_event)` prevents duplicate notifications for the same
+lifecycle event, and an index on `(user, is_read, -created_at)` serves the
+unread badge and newest-first list. Do not place sensitive data in
+notification text unnecessarily.
+
+#### EmailDelivery
+
+Implemented fields (BE-010): one row per notification-to-recipient email.
+
+-   `id` --- UUID primary key.
+-   `notification_id` --- `PROTECT`, so delivery history outlives no
+    notification.
+-   `recipient` --- email address resolved at notification creation time.
+-   `subject`, `body` --- rendered message payload.
+-   `status` --- `pending`, `sent`, `failed`.
+-   `attempts`, `last_error` --- retry bookkeeping; the error is truncated to
+    500 characters and never contains credentials.
+-   `created_at`, `sent_at` --- nullable `sent_at` on success.
+
+Index on `(status, created_at)` serves the retry command.
 
 #### AuditEvent
 
@@ -1216,36 +1240,112 @@ bypass lifecycle validation, availability checks, or event history.
 -   In-app notifications.
 -   Email notifications.
 
-### 10.2 Notification events
+Both channels are implemented: BE-009 for in-app records and the notification
+API, BE-010 for email delivery.
 
-Initial events:
+### 10.2 Notification events and recipients (confirmed)
 
--   Booking submitted (optional notification to approvers).
--   Booking approved.
--   Booking rejected.
--   Booking cancelled.
--   Maintenance notice affecting a relevant resource or booking.
--   Booking reminder, if reminder timing is agreed and scheduled
-    execution is configured.
+Notifications are derived from immutable `BookingEvent` records, never from
+view code, so a transition that rolls back produces nothing.
 
-### 10.3 Recommended implementation
+  ---------------------------------------------------------------------------------------
+  Source event                Notification type        Recipients
+  --------------------------- ------------------------ ----------------------------------
+  `booking_created`           `booking_submitted`      Active Institution Admins of the
+                                                       institution plus active Campus
+                                                       Managers assigned to the booking's
+                                                       campus; the acting user is excluded
 
-1.  Commit the business transaction.
-2.  Create an in-app notification record.
-3.  Trigger email delivery only after the transaction commits.
-4.  Record delivery status and failure information without exposing
-    secrets.
-5.  Make email delivery retryable.
+  `booking_approved`          `booking_approved`       The requester
 
-A simple synchronous email implementation may be acceptable for a local
-prototype, but production email delivery should not make booking
-approval depend on an external mail server being available.
+  `booking_rejected`          `booking_rejected`       The requester; the message carries
+                                                       the rejection reason
 
-**Open decision:** A durable background worker (for example, Celery +
-Redis) is not in the MVP stack. Decide whether to begin with a
-provider/API integration and scheduled platform job, or introduce a task
-queue when reminders and delivery volume require it. Do not claim
-reliable scheduled reminders until a scheduler exists.
+  `booking_cancelled`         `booking_cancelled`      The requester
+
+  `amendment_requested`       `amendment_requested`    The same reviewer set as a new
+                                                       booking
+
+  `amendment_approved` /      `amendment_approved` /   The requester
+  `amendment_rejected`        `amendment_rejected`
+  ---------------------------------------------------------------------------------------
+
+Recipient resolution rules:
+
+-   Reviewer notifications require an `active` membership on an `active`
+    institution and an active user. Institution Admins are institution-wide;
+    Campus Managers must have a `MembershipCampus` assignment for the
+    booking's campus.
+-   The requester is resolved through `booking.requester_membership`, so the
+    tenant context is the one the booking was made in. A suspended membership
+    or inactive user receives nothing.
+-   The actor of the event never notifies themselves.
+-   Maintenance notices and booking reminders remain out of scope until a
+    scheduler exists.
+
+### 10.3 In-app notification contract (BE-009)
+
+Creation:
+
+1. The booking or maintenance service writes its `BookingEvent` inside the
+   business transaction.
+2. `_record_event` schedules `notify_booking_event(event_id)` with
+   `transaction.on_commit`, importing the notifications service lazily to keep
+   the app dependency one-directional.
+3. The callback resolves recipients, formats the interval in the campus
+   timezone (falling back to UTC when unconfigured), and creates one
+   `Notification` per recipient with `get_or_create` on `(user, source_event)`.
+4. Failures are logged and swallowed: notification problems must never fail a
+   committed booking.
+
+API (user-owned, no `X-Institution-ID` required, authenticated users only):
+
+- `GET /api/v1/notifications/` --- the caller's notifications only, filterable
+  by `is_read` and `type`, searchable on `message`, ordered newest first, and
+  paginated like every other list.
+- `POST /api/v1/notifications/{id}/read/` --- marks one of the caller's own
+  notifications read; idempotent, returns the notification. Another user's id
+  returns `404`.
+- `POST /api/v1/notifications/read-all/` --- marks every unread notification of
+  the caller read and returns `{"updated": n}`.
+- `GET /api/v1/notifications/unread-count/` --- `{"unread_count": n}` for the
+  unread badge.
+
+Notification deletion, preferences and retention policy remain out of scope.
+
+### 10.4 Email delivery pipeline contract (BE-010)
+
+Ordering:
+
+1. The booking transaction commits.
+2. The `on_commit` callback creates the `Notification` rows.
+3. Each new notification immediately creates one `EmailDelivery` row
+   (`pending`) using the recipient address captured at creation time, then
+   sends it synchronously.
+4. A failed send records `status = failed`, increments `attempts`, stores a
+   truncated error and logs a warning. Nothing is raised to the caller, and no
+   booking state changes.
+
+Retry:
+
+- `python manage.py send_pending_emails [--limit N]` re-sends `pending` and
+  `failed` deliveries oldest first, incrementing `attempts` and updating
+  `last_error`. `sent` rows are never re-sent, so retries are idempotent.
+- Invitation email uses the same SMTP configuration and is sent after the
+  invitation transaction commits.
+
+Configuration (environment, documented in `backend/.env.example`):
+
+- `EMAIL_BACKEND` --- console backend in development, SMTP in production.
+- `EMAIL_HOST`, `EMAIL_PORT` (default 587), `EMAIL_HOST_USER`,
+  `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS` (default on), `EMAIL_TIMEOUT`
+  (default 10 seconds).
+- `DEFAULT_FROM_EMAIL` and `FRONTEND_BASE_URL` for message bodies and links.
+
+A provider-agnostic SMTP configuration is the confirmed v1 decision (D-16).
+Delivery is synchronous after commit; a durable worker, scheduled reminders and
+provider APIs stay out of the MVP stack. Do not claim reliable scheduled
+reminders until a scheduler exists.
 
 ------------------------------------------------------------------------
 
@@ -1398,8 +1498,10 @@ serializers and tests.
                                       `POST /maintenance/{id}/complete/`,
                                       `POST /maintenance/{id}/cancel/`
 
-  Notifications                       `GET /notifications/`, `POST /notifications/{id}/read/`,
-                                      `POST /notifications/read-all/`
+  Notifications                       `GET /notifications/`,
+                                      `POST /notifications/{id}/read/`,
+                                      `POST /notifications/read-all/`,
+                                      `GET /notifications/unread-count/`
 
   Analytics                           `GET /analytics/overview/`, `GET /analytics/utilisation/`,
                                       `GET /analytics/resources/`, `GET /analytics/peak-periods/`,
@@ -1421,11 +1523,11 @@ maintenance overlaps the requested interval.
 Implemented in the repository: authentication, current-user context, campuses,
 buildings, campus assignments, memberships (list only), invitations, resources,
 resource types, resource features, bookings, booking review, booking
-amendments, availability and maintenance. Not yet implemented: institution
-settings (`GET/PATCH /institutions/{id}/`), membership administration beyond the
-read-only list, notifications, analytics, and password reset. The ordered
-backend gap register with frontend dependencies lives in `STATUS.md` section
-8.1.
+amendments, availability, maintenance and notifications (including the unread
+count). Not yet implemented: institution settings (`GET/PATCH /institutions/{id}/`),
+membership administration beyond the read-only list, analytics, and password
+reset. The ordered backend gap register with frontend dependencies lives in
+`STATUS.md` section 8.1.
 
 ### 12.3 HTTP status guidance
 
