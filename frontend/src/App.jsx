@@ -8,6 +8,8 @@ import BookingWorkspace from './bookings/BookingWorkspace.jsx'
 import BookingReviewWorkspace from './bookings/BookingReviewWorkspace.jsx'
 import NotificationCenter from './notifications/NotificationCenter.jsx'
 import AnalyticsWorkspace from './analytics/AnalyticsWorkspace.jsx'
+import { PasswordResetConfirmPage, PasswordResetRequestForm } from './auth/PasswordResetForms.jsx'
+import { clearPublicHash, readPublicAuthRoute } from './auth/passwordResetRoute.js'
 import './App.css'
 
 const navigationByRole = {
@@ -57,10 +59,6 @@ function getErrorMessage(error) {
   return 'Could not load your account. Please try again.'
 }
 
-function getInvitationToken() {
-  return new URLSearchParams(window.location.hash.slice(1)).get('invite')
-}
-
 const daySheetRooms = ['B204', 'Lab 2B', 'LT1']
 
 const daySheetRows = [
@@ -78,6 +76,7 @@ function LoginForm() {
   const { error: authError, login } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [showResetRequest, setShowResetRequest] = useState(false)
   const [error, setError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
@@ -125,55 +124,67 @@ function LoginForm() {
         </p>
       </div>
 
-      <section className="login-card" aria-labelledby="login-title">
+      <section
+        className="login-card"
+        aria-labelledby={showResetRequest ? 'password-reset-request-title' : 'login-title'}
+      >
         <a className="brand login-brand" href="#overview" aria-label="UniSpace home">
           <span className="brand-mark" aria-hidden="true">U</span>
           <span>UniSpace</span>
         </a>
-        <p className="eyebrow mt-4">Campus resource management</p>
-        <h1 id="login-title">Welcome to UniSpace</h1>
-        <p className="login-intro">Sign in with your institutional account.</p>
+        {showResetRequest ? (
+          <PasswordResetRequestForm onBack={() => setShowResetRequest(false)} />
+        ) : (
+          <>
+            <p className="eyebrow mt-4">Campus resource management</p>
+            <h1 id="login-title">Welcome to UniSpace</h1>
+            <p className="login-intro">Sign in with your institutional account.</p>
 
-        <form className="login-form" onSubmit={handleSubmit}>
-          <div className="login-field">
-            <label className="form-label" htmlFor="email">Institutional email</label>
-            <input
-              autoComplete="username"
-              className="form-control"
-              id="email"
-              name="email"
-              onChange={(event) => setEmail(event.target.value)}
-              required
-              type="email"
-              value={email}
-            />
-          </div>
+            <form className="login-form" onSubmit={handleSubmit}>
+              <div className="login-field">
+                <label className="form-label" htmlFor="email">Institutional email</label>
+                <input
+                  autoComplete="username"
+                  className="form-control"
+                  id="email"
+                  name="email"
+                  onChange={(event) => setEmail(event.target.value)}
+                  required
+                  type="email"
+                  value={email}
+                />
+              </div>
 
-          <div className="login-field">
-            <label className="form-label" htmlFor="password">Password</label>
-            <input
-              autoComplete="current-password"
-              className="form-control"
-              id="password"
-              name="password"
-              onChange={(event) => setPassword(event.target.value)}
-              required
-              type="password"
-              value={password}
-            />
-          </div>
+              <div className="login-field">
+                <label className="form-label" htmlFor="password">Password</label>
+                <input
+                  autoComplete="current-password"
+                  className="form-control"
+                  id="password"
+                  name="password"
+                  onChange={(event) => setPassword(event.target.value)}
+                  required
+                  type="password"
+                  value={password}
+                />
+              </div>
 
-          {(error || authError) && (
-            <p className="alert alert-danger mb-0" role="alert">
-              {error || authError}
-            </p>
-          )}
+              {(error || authError) && (
+                <p className="alert alert-danger mb-0" role="alert">
+                  {error || authError}
+                </p>
+              )}
 
-          <button className="btn btn-primary w-100" disabled={isSubmitting} type="submit">
-            {isSubmitting ? 'Signing in…' : 'Sign in'}
-          </button>
-        </form>
-        <p className="security-note mb-0">Your institution manages your UniSpace access.</p>
+              <button className="btn btn-primary w-100" disabled={isSubmitting} type="submit">
+                {isSubmitting ? 'Signing in…' : 'Sign in'}
+              </button>
+            </form>
+            <button className="btn btn-link px-0 mt-3" onClick={() => setShowResetRequest(true)} type="button">
+              Forgot password?
+            </button>
+            <p className="security-note mb-0">Your institution manages your UniSpace access.</p>
+          </>
+        )}
       </section>
     </main>
   )
@@ -415,33 +426,34 @@ function Workspace() {
 
 function App() {
   const { user } = useAuth()
-  const [invitationToken, setInvitationToken] = useState(getInvitationToken)
+  const [publicAuthRoute, setPublicAuthRoute] = useState(
+    () => readPublicAuthRoute(window.location.hash),
+  )
 
   useEffect(() => {
-    function updateInvitationToken() {
-      setInvitationToken(getInvitationToken())
+    function updatePublicAuthRoute() {
+      setPublicAuthRoute(readPublicAuthRoute(window.location.hash))
     }
 
-    window.addEventListener('hashchange', updateInvitationToken)
-    return () => window.removeEventListener('hashchange', updateInvitationToken)
+    window.addEventListener('hashchange', updatePublicAuthRoute)
+    return () => window.removeEventListener('hashchange', updatePublicAuthRoute)
   }, [])
 
   function continueToSignIn() {
-    window.history.replaceState(
-      null,
-      '',
-      `${window.location.pathname}${window.location.search}`,
-    )
-    setInvitationToken(null)
+    clearPublicHash()
+    setPublicAuthRoute({ type: 'login' })
   }
 
-  if (invitationToken) {
+  if (publicAuthRoute.type === 'invite') {
     return (
       <InvitationAcceptance
         onContinue={continueToSignIn}
-        token={invitationToken}
+        token={publicAuthRoute.token}
       />
     )
+  }
+  if (publicAuthRoute.type === 'reset') {
+    return <PasswordResetConfirmPage onBack={continueToSignIn} />
   }
   return user ? <Workspace /> : <LoginForm />
 }
