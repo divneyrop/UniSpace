@@ -8,6 +8,7 @@ import BookingWorkspace from './bookings/BookingWorkspace.jsx'
 import BookingReviewWorkspace from './bookings/BookingReviewWorkspace.jsx'
 import NotificationCenter from './notifications/NotificationCenter.jsx'
 import AnalyticsWorkspace from './analytics/AnalyticsWorkspace.jsx'
+import InstitutionSettingsWorkspace from './institutions/InstitutionSettingsWorkspace.jsx'
 import { PasswordResetConfirmPage, PasswordResetRequestForm } from './auth/PasswordResetForms.jsx'
 import { clearPublicHash, readPublicAuthRoute } from './auth/passwordResetRoute.js'
 import './App.css'
@@ -385,6 +386,12 @@ function Workspace() {
           ) : activeView === 'invitations' ? (
             <InvitationManagementPanel
               key={`${activeInstitutionId}:${role}`}
+              institutionId={activeInstitutionId}
+              role={role}
+            />
+          ) : activeView === 'institution' && role === 'institution_admin' ? (
+            <InstitutionSettingsWorkspace
+              key={`institution:${activeInstitutionId}:${role}`}
               institutionId={activeInstitutionId}
               role={role}
             />
