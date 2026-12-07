@@ -5,7 +5,8 @@ Title: Availability filter for resource discovery
 Gap Reference: GAP-009 (`STATUS.md` section 8.1)
 
 Status:
-Ready for implementation.
+Implemented locally; backend regression and bounded-query checks pass. Staging
+verification remains part of release readiness.
 
 Objective:
 Let students, lecturers and managers filter the resource directory by a
@@ -56,7 +57,7 @@ Acceptance Criteria:
 - Tenant and campus scoping still applies; a Campus Manager cannot discover
   resources outside assigned campuses.
 - The endpoint executes a bounded number of queries independent of the result
-  count (documented in the completion notes).
+  count (covered by a query-count regression test).
 
 Test Cases:
 - TC-01 A resource with an approved booking overlapping the interval is
@@ -81,7 +82,9 @@ Test Cases:
 
 Affected Areas:
 - `backend/apps/resources/views.py` (`ResourceFilter`)
-- `backend/apps/resources/test_discovery_availability.py` (new)
+- `backend/apps/resources/tests.py`
+- `frontend/src/resources/ResourceBrowser.jsx`
+- `frontend/src/resources/ResourceAvailabilityFilter.test.jsx`
 - `docs/MVP TDD.md`
 - `docs/STATUS.md`
 

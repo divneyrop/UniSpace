@@ -19,6 +19,25 @@ def _env_bool(name: str, default: bool = False) -> bool:
     return value.strip().lower() in {'1', 'true', 'yes', 'on'}
 
 
+def _env_int(name: str, default: int, minimum: int = 0) -> int:
+    value = os.environ.get(name, str(default)).strip()
+    try:
+        parsed = int(value)
+    except ValueError as error:
+        raise ImproperlyConfigured(f'{name} must be an integer.') from error
+    if parsed < minimum:
+        raise ImproperlyConfigured(f'{name} must be at least {minimum}.')
+    return parsed
+
+
+def _env_csv(name: str, default: str) -> list[str]:
+    return [
+        value.strip()
+        for value in os.environ.get(name, default).split(',')
+        if value.strip()
+    ]
+
+
 SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY')
 if not SECRET_KEY:
     raise ImproperlyConfigured('DJANGO_SECRET_KEY must be set in the environment or backend/.env.')
@@ -82,7 +101,7 @@ WSGI_APPLICATION = 'config.wsgi.application'
 
 DATABASE_URL = os.environ.get('DATABASE_URL', '').strip()
 DATABASE_SSL_REQUIRE = _env_bool('DATABASE_SSL_REQUIRE', default=False)
-DATABASE_CONN_MAX_AGE = int(os.environ.get('DATABASE_CONN_MAX_AGE', '600'))
+DATABASE_CONN_MAX_AGE = _env_int('DATABASE_CONN_MAX_AGE', 600)
 
 if DATABASE_URL:
     DATABASES = {
@@ -134,13 +153,13 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 EMAIL_BACKEND = os.environ.get(
     'EMAIL_BACKEND',
     'django.core.mail.backends.console.EmailBackend',
-)
+).strip()
 EMAIL_HOST = os.environ.get('EMAIL_HOST', '').strip()
-EMAIL_PORT = int(os.environ.get('EMAIL_PORT', '587'))
+EMAIL_PORT = _env_int('EMAIL_PORT', 587, minimum=1)
 EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', '').strip()
 EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '')
 EMAIL_USE_TLS = _env_bool('EMAIL_USE_TLS', default=True)
-EMAIL_TIMEOUT = int(os.environ.get('EMAIL_TIMEOUT', '10'))
+EMAIL_TIMEOUT = _env_int('EMAIL_TIMEOUT', 10)
 DEFAULT_FROM_EMAIL = os.environ.get(
     'DEFAULT_FROM_EMAIL',
     'UniSpace <no-reply@localhost>',
@@ -149,13 +168,9 @@ FRONTEND_BASE_URL = os.environ.get(
     'FRONTEND_BASE_URL',
     'http://localhost:5173',
 ).strip().rstrip('/')
-INVITATION_EXPIRY_DAYS = int(os.environ.get('INVITATION_EXPIRY_DAYS', '7'))
-if INVITATION_EXPIRY_DAYS < 1:
-    raise ImproperlyConfigured('INVITATION_EXPIRY_DAYS must be at least 1.')
+INVITATION_EXPIRY_DAYS = _env_int('INVITATION_EXPIRY_DAYS', 7, minimum=1)
 
-PASSWORD_RESET_TIMEOUT = int(os.environ.get('PASSWORD_RESET_TIMEOUT', '3600'))
-if PASSWORD_RESET_TIMEOUT < 60:
-    raise ImproperlyConfigured('PASSWORD_RESET_TIMEOUT must be at least 60 seconds.')
+PASSWORD_RESET_TIMEOUT = _env_int('PASSWORD_RESET_TIMEOUT', 3600, minimum=60)
 
 # Authentication throttling uses Django's database cache so counters are shared
 # by every worker process. Run `python manage.py createcachetable` before
@@ -179,6 +194,17 @@ AUTH_THROTTLE_RATES = {
 
 TEST_RUNNER = 'config.test_runner.ThrottleCacheTestRunner'
 
+JWT_ACCESS_TOKEN_LIFETIME_MINUTES = _env_int(
+    'JWT_ACCESS_TOKEN_LIFETIME_MINUTES',
+    10,
+    minimum=1,
+)
+JWT_REFRESH_TOKEN_LIFETIME_DAYS = _env_int(
+    'JWT_REFRESH_TOKEN_LIFETIME_DAYS',
+    1,
+    minimum=1,
+)
+
 REST_FRAMEWORK = {
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
     'PAGE_SIZE': 20,
@@ -192,18 +218,18 @@ REST_FRAMEWORK = {
 }
 
 SIMPLE_JWT = {
-    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=10),
-    'REFRESH_TOKEN_LIFETIME': timedelta(days=1),
+    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=JWT_ACCESS_TOKEN_LIFETIME_MINUTES),
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=JWT_REFRESH_TOKEN_LIFETIME_DAYS),
     'ROTATE_REFRESH_TOKENS': True,
     'BLACKLIST_AFTER_ROTATION': True,
 }
 
-CORS_ALLOWED_ORIGINS = [
-    origin.strip()
-    for origin in os.environ.get(
-        'CORS_ALLOWED_ORIGINS',
-        'http://localhost:5173,http://127.0.0.1:5173',
-    ).split(',')
-    if origin.strip()
-]
+CORS_ALLOWED_ORIGINS = _env_csv(
+    'CORS_ALLOWED_ORIGINS',
+    'http://localhost:5173,http://127.0.0.1:5173',
+)
+CSRF_TRUSTED_ORIGINS = _env_csv(
+    'CSRF_TRUSTED_ORIGINS',
+    'http://localhost:5173,http://127.0.0.1:5173',
+)
 CORS_ALLOW_HEADERS = [*default_headers, 'x-institution-id']

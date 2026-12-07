@@ -2,9 +2,15 @@ from rest_framework import serializers
 from rest_framework.exceptions import NotFound, PermissionDenied
 
 from .invitations import create_invitation
+from .booking_policies import (
+    PLATFORM_MAX_ADVANCE_BOOKING_DAYS,
+    PLATFORM_MAX_BOOKING_DURATION_MINUTES,
+)
 from .models import (
     Building,
     Campus,
+    AuditEvent,
+    Institution,
     InstitutionInvitation,
     InstitutionMembership,
     MembershipCampus,
@@ -39,6 +45,68 @@ class RejectManagedInputMixin:
                 }
             )
         return super().to_internal_value(data)
+
+
+class InstitutionSettingsSerializer(RejectManagedInputMixin, serializers.ModelSerializer):
+    max_booking_duration_minutes = serializers.IntegerField(
+        required=False,
+        allow_null=True,
+        min_value=1,
+        max_value=PLATFORM_MAX_BOOKING_DURATION_MINUTES,
+    )
+    max_advance_booking_days = serializers.IntegerField(
+        required=False,
+        allow_null=True,
+        min_value=1,
+        max_value=PLATFORM_MAX_ADVANCE_BOOKING_DAYS,
+    )
+    platform_max_booking_duration_minutes = serializers.SerializerMethodField()
+    platform_max_advance_booking_days = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Institution
+        fields = [
+            'id',
+            'name',
+            'email',
+            'phone',
+            'status',
+            'max_booking_duration_minutes',
+            'max_advance_booking_days',
+            'platform_max_booking_duration_minutes',
+            'platform_max_advance_booking_days',
+            'created_at',
+            'updated_at',
+        ]
+        read_only_fields = [
+            'id',
+            'status',
+            'platform_max_booking_duration_minutes',
+            'platform_max_advance_booking_days',
+            'created_at',
+            'updated_at',
+        ]
+        validators = []
+
+    def get_fields(self):
+        fields = super().get_fields()
+        fields['email'].allow_blank = True
+        fields['phone'].allow_blank = True
+        return fields
+
+    def get_platform_max_booking_duration_minutes(self, instance):
+        return PLATFORM_MAX_BOOKING_DURATION_MINUTES
+
+    def get_platform_max_advance_booking_days(self, instance):
+        return PLATFORM_MAX_ADVANCE_BOOKING_DAYS
+
+    def validate_email(self, value):
+        return value.strip().lower()
+
+    def update(self, instance, validated_data):
+        if not validated_data:
+            return instance
+        return super().update(instance, validated_data)
 
 
 class CampusSerializer(RejectManagedInputMixin, serializers.ModelSerializer):
@@ -153,6 +221,44 @@ class InstitutionMembershipSummarySerializer(serializers.ModelSerializer):
             }
             for assignment in membership.campus_assignments.all()
         ]
+
+
+class InstitutionMembershipRoleUpdateSerializer(
+    RejectManagedInputMixin,
+    serializers.ModelSerializer,
+):
+    managed_input_fields = (RejectManagedInputMixin.managed_input_fields - {'role'}) | {
+        'campus_assignments',
+        'institution',
+        'joined_at',
+        'user',
+    }
+    role = serializers.ChoiceField(choices=InstitutionMembership.Role.choices)
+
+    class Meta:
+        model = InstitutionMembership
+        fields = ['role']
+
+
+class AuditEventSerializer(serializers.ModelSerializer):
+    actor_email = serializers.EmailField(
+        source='actor_user.email',
+        read_only=True,
+        allow_null=True,
+    )
+
+    class Meta:
+        model = AuditEvent
+        fields = [
+            'id',
+            'actor_email',
+            'action',
+            'object_type',
+            'object_id',
+            'metadata',
+            'created_at',
+        ]
+        read_only_fields = fields
 
 
 class BuildingSerializer(RejectManagedInputMixin, serializers.ModelSerializer):
@@ -305,6 +411,7 @@ class InstitutionInvitationSerializer(serializers.ModelSerializer):
         write_only=True,
     )
     campuses = InvitationCampusSummarySerializer(many=True, read_only=True)
+    email_delivery_status = serializers.SerializerMethodField()
 
     class Meta:
         model = InstitutionInvitation
@@ -319,6 +426,7 @@ class InstitutionInvitationSerializer(serializers.ModelSerializer):
             'expires_at',
             'last_sent_at',
             'resend_count',
+            'email_delivery_status',
             'accepted_at',
             'revoked_at',
             'expired_at',
@@ -331,10 +439,16 @@ class InstitutionInvitationSerializer(serializers.ModelSerializer):
             'expires_at',
             'last_sent_at',
             'resend_count',
+            'email_delivery_status',
             'accepted_at',
             'revoked_at',
             'expired_at',
         ]
+
+    def get_email_delivery_status(self, invitation):
+        if 'email_delivery_status' in invitation.__dict__:
+            return invitation.email_delivery_status
+        return invitation.email_deliveries.values_list('status', flat=True).first()
 
     def validate_email(self, value):
         return value.strip().lower()

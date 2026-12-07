@@ -25,9 +25,11 @@ from apps.accounts.views import (
     ThrottledTokenObtainPairView,
     UserMeView,
 )
+from config.views import HealthView
 
 urlpatterns = [
     path('admin/', admin.site.urls),
+    path('health/', HealthView.as_view(), name='health'),
     path('api/v1/', include('apps.institutions.urls')),
     path('api/v1/', include('apps.resources.urls')),
     path('api/v1/', include('apps.bookings.urls')),

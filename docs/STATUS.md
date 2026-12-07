@@ -4,10 +4,10 @@
 > ChatGPT (Principal Architect), VS Code (Builder), and Claude
 > (Reviewer / Technical Mentor).
 
-Last Updated: 2026-12-06 17:25 UTC
-Updated By: Buffy (BE-012 password reset and authentication throttling)
+Last Updated: 2026-12-07
+Updated By: BE-013 availability discovery and local v1 onboarding guide verified
 Current Branch: dev
-Latest Commit: 24341d0 (BE-012 password reset and authentication throttling)
+Latest Commit: local availability discovery and onboarding milestone (see branch history)
 Overall Project Status: In Progress
 
 ---
@@ -45,13 +45,18 @@ Long-term Direction: Multiple institutions.
 
 # 2. CURRENT DEVELOPMENT POSITION
 
-Current Phase: MVP Phase 2-3 - Institution, Resource and Invitation Foundations
+Current Delivery Phase: MVP security baseline (SEC-001), followed by one-off discovery and release verification
 
 Phase Objective:
-Deliver tenant-scoped institution, campus, building and resource workflows,
-then complete booking, notification and analytics workflows end-to-end.
+The one-institution local v1 journey is implemented and verified. Remaining
+work covers SEC-001 CI coverage and staging/release checks. Recurring bookings
+are deferred; see `ROADMAP.md`.
 
-Phase Status: In Progress
+Phase Status: Core one-off backend and frontend workflows, local institution
+onboarding, and availability-aware discovery are implemented. SEC-001 has a
+dedicated baseline and PostgreSQL CI workflow in progress. Full endpoint/method
+matrix coverage and staging, production configuration, and end-to-end release
+verification remain open.
 
 Completed:
 - Custom JWT user model and email-normalized authentication.
@@ -62,6 +67,9 @@ Completed:
 - Campus and campus-assignment management.
 - Building management.
 - Institution invitation preview, create, resend, revoke and acceptance workflows.
+- Durable invitation email delivery status and safe resend: each attempt records
+  status without storing invitation tokens or message bodies; resend rotates the
+  token.
 - Resource types, resource features and resources.
 - Booking persistence model, tenant booking-limit caps and PostgreSQL
   approved-booking exclusion constraint.
@@ -75,10 +83,20 @@ Completed:
 - Tenant-scoped booking and availability REST APIs, including explicit
   booking review and amendment actions.
 - Tenant-scoped, role-scoped and campus-scoped resource discovery and management APIs.
+- Public, uncached `GET /health/` database readiness endpoint.
+- Environment-driven CORS/CSRF configuration and strict production settings
+  validation for secrets, hosts, PostgreSQL, HTTPS origins, email and secure
+  cookies/HSTS.
 - React login, session refresh, institution selection, role-aware Bootstrap 5
   navigation shell, and invitation UI.
 - React resource discovery, resource management, invitation management and
   invitation acceptance UI.
+- Availability-aware resource discovery API and campus-timezone filter UI;
+  discovery excludes overlapping approved bookings and blocking maintenance,
+  and booking lifecycle actions recheck conflicts transactionally.
+- `docs/LOCAL_V1.md` documents local PostgreSQL, Django/Vite startup, first
+  institution setup, invitation onboarding, and local versus deployment
+  integrations.
 - React maintenance workspace (`BE-006`) with campus-timezone-aware input and
   display, filtering, detail event history, explicit lifecycle actions, conflict
   handling (`maintenance_booking_conflict`, `campus_timezone_not_configured`),
@@ -86,6 +104,11 @@ Completed:
 - React requester booking workspace for Lecturers and Students (list, detail,
   availability lookup, create, edit pending, cancel with reason) against
   `/api/v1/bookings/`.
+- Institution settings API and Institution Admin workspace (BE-007, FE-006).
+- Membership detail, role changes, suspend/reactivate, and immutable audit
+  events (BE-008); FE-007 membership workspace is implemented and committed.
+- Reviewer booking, notification, analytics and password-reset workspaces
+  (FE-002 through FE-005).
 - Bootstrap 5 + custom CSS "allocation register" design system replacing the
   earlier `@fontsource/inter` styling: shared tokens, Archivo/Newsreader type,
   restyled login day sheet, workspace shell, ledger grids, status stamps and
@@ -93,11 +116,10 @@ Completed:
   were re-checked at 390px with no horizontal overflow.
 
 In Progress:
-- Booking approval queue and institution settings screens remain placeholders in
-  `App.jsx`; the backend gaps recorded in section 8.1 must land first.
+- SEC-001 endpoint/method authorization matrix and complete cross-tenant CI coverage.
+- End-to-end and responsive/accessibility verification in staging.
 
 Not Started:
-- Generic audit events and membership administration (BE-008, section 8.1).
 - QR, M-Pesa, AI, real-time updates and exam scheduling.
 
 Blocked:
@@ -184,7 +206,8 @@ Django Apps:
 - accounts: custom user model, JWT login, logout and account-context APIs,
   non-enumerating password reset, and scoped login/reset throttling backed by
   the shared database cache.
-- institutions: institution hierarchy, memberships, campus assignments,
+- institutions: institution hierarchy and settings, tenant-scoped membership
+  administration, append-only institutional audit events, campus assignments,
   campus/building management and invitations.
 - resources: resource types, features and tenant-scoped resource management.
 - bookings: booking persistence and PostgreSQL overlap constraints,
@@ -204,6 +227,8 @@ Implemented Models:
 - User: custom UUID-based authentication user with platform-admin flag.
 - Institution: tenant lifecycle and institutional metadata.
 - InstitutionMembership: institution role and active/invited/suspended membership.
+- AuditEvent: append-only membership and institution-settings history with
+  actor, institution, object and controlled metadata.
 - Campus: institution-owned campus with lifecycle and an optional,
   deliberately configured IANA timezone.
 - Building: campus-owned building with lifecycle.
@@ -228,6 +253,14 @@ Implemented API Endpoints:
   Retry-After; a missing cache table returns 503
   `throttle_cache_unavailable`.
 - GET /api/v1/users/me/: account, memberships and active institutional context.
+- GET/PATCH /api/v1/institutions/{id}/: tenant-scoped institution settings;
+  Institution Admin-only updates, with platform booking caps returned read-only.
+- GET /api/v1/memberships/ and GET /api/v1/memberships/{id}/: active-tenant
+  membership directory and detail; Institution Admin only.
+- PATCH /api/v1/memberships/{id}/: role change only. POST `suspend/` and
+  `reactivate/` actions enforce self/last-admin/transition guards.
+- GET /api/v1/audit-events/: read-only, active-tenant audit history with action,
+  object-type and object-id filters. No API write route is exposed.
 - CRUD and activate/deactivate endpoints for /api/v1/campuses/.
 - Campus responses include the nullable `timezone`; only Institution
   Admins may set or change it on existing campuses.
@@ -306,6 +339,12 @@ Implemented Pages:
 - Maintenance workspace (`MaintenanceWorkspace`, `MaintenanceForm`,
   `MaintenanceDetailPanel`).
 - Requester booking workspace (`BookingWorkspace`) for Lecturers and Students.
+- Booking review workspace (`BookingReviewWorkspace`) for Institution Admins
+  and Campus Managers.
+- Notification center, analytics workspace and password-reset request/confirm
+  screens.
+- Institution settings workspace (FE-006).
+- Membership administration workspace (FE-007).
 - Invitation management and invitation acceptance.
 
 Implemented Components:
@@ -320,6 +359,8 @@ Implemented Components:
 - Maintenance filtering, campus-timezone scheduling/rescheduling, explicit
   lifecycle actions with confirmation, conflict handling, and event timeline.
 - Invitation creation, resend and revoke controls.
+- Membership search/filter, details, campus assignments, confirmed role/status
+  actions, and membership audit history.
 
 Authentication State:
 - Access and refresh tokens are held in frontend memory.
@@ -332,10 +373,9 @@ API Integration:
 - API and validation errors are surfaced in existing panels.
 
 Role-Based UI:
-- Institution Admin navigation, catalog/invitation/maintenance controls, and
-  booking approval/settings placeholders.
-- Campus Manager resource, invitation, maintenance controls, and booking
-  approval placeholder.
+- Institution Admin navigation, catalog, invitations, maintenance, booking
+  review, settings and membership controls.
+- Campus Manager resource, invitation, maintenance and booking review controls.
 - Lecturer and Student resource discovery and "My bookings" workspace
   (maintenance navigation and actions hidden).
 - Bootstrap 5 shell with the custom design system split between `index.css`
@@ -347,15 +387,18 @@ Role-Based UI:
 
 Database: PostgreSQL (configured); SQLite is available for local fallback
 
-Latest Applied Migration:
-- institutions 0006_campus_timezone
-- bookings 0003_maintenanceevent_and_more
-- resources 0001_initial
-- accounts 0002_user_email_verified_at
-- notifications 0001_initial, 0002_emaildelivery
+Latest Migration Files in Repository:
+- institutions `0008_auditevent`
+- bookings `0004_alter_bookingevent_event_type`
+- resources `0001_initial`
+- accounts `0002_user_email_verified_at`
+- notifications `0002_emaildelivery`
 
-Pending Migrations:
-- None detected by makemigrations --check --dry-run
+Migration State:
+- All migrations applied by the PostgreSQL test database during the 235-test
+  regression run. `makemigrations --check --dry-run` reports no model changes.
+- Target deployment databases were not inspected in this audit. Apply all
+  migrations through institutions `0008_auditevent` before serving this code.
 
 Important Constraints:
 - Booking interval must be positive and no longer than four hours.
@@ -381,6 +424,9 @@ Cache Table:
 - `unispace_throttle_cache` backs `DatabaseCache` for authentication
   throttling. It is created by `python manage.py createcachetable`, not by a
   migration, and must be created in every environment before serving traffic.
+- Release order: apply `python manage.py migrate`, then run
+  `python manage.py createcachetable`, then start serving traffic. Run the cache
+  table command once per environment.
 
 Known Schema Issues:
 - The analytics app is intentionally model-free, so it has no migrations.
@@ -398,14 +444,18 @@ Data Migration Risks:
 
 # 6. TESTING STATE
 
-Last Test Run: 2026-12-06
+Last Test Run: 2026-12-07
 
 Backend:
-- PostgreSQL: 193 tests passed on 2026-12-06 across thirteen explicit
-  app/module labels, including 12 in-app notification tests, 7 email delivery
-  tests, 21 analytics tests (`apps.analytics.test_metric_definitions`,
-  `apps.analytics.test_analytics_api`) and 13 password reset/throttling tests
-  (`apps.accounts.test_password_reset`). `manage.py check` is clean.
+- Full backend regression: 235 tests passed across all account, institution,
+  resource, booking, notification, analytics, health and production-settings
+  test modules using explicit labels and `--keepdb` against PostgreSQL.
+- `python manage.py check` and `python manage.py makemigrations --check
+  --dry-run` pass; no model changes are outstanding.
+- Production `check --deploy` did not complete: the local environment does not
+  set `DJANGO_DEBUG=false`. Production settings require real deployment values
+  for the secret, database, hosts, HTTPS origins, frontend URL and email; rerun
+  this check in the configured staging/release environment.
 - Authentication throttling is verified against the database cache table: the
   test runner runs `createcachetable` after creating the test database, so the
   configured production backend is exercised rather than an in-memory
@@ -418,11 +468,12 @@ Backend:
   validation and timezone-change permissions passed.
 
 Frontend:
-- Unit and Component Tests (Vitest + React Testing Library): 19 passed
-  (`client.test.js` 2, `campusTime.test.js` 4, `BookingWorkspace.test.jsx` 6,
-  `MaintenanceWorkspace.test.jsx` 7).
-- Integration / E2E tests: Not Run (mocked API responses used in component suite).
-- Build: Pass (`vite build`, 92 modules transformed).
+- Vitest + React Testing Library: 70 tests passed across 12 files, including
+  booking review, notifications, analytics, password reset, institution
+  settings and membership administration.
+- `npm run lint` and `npm run build` pass (99 modules transformed).
+- Component suites use mocked API responses. Staging/browser end-to-end tests
+  and the responsive/accessibility review remain open.
 - Lint: Pass (`eslint .`).
 
 PostgreSQL Verification:
@@ -435,13 +486,16 @@ PostgreSQL Verification:
   blocking intervals.
 
 Test Commands:
-- `backend\.venv\Scripts\python.exe backend\manage.py check` - passed (0 issues).
-- `backend\.venv\Scripts\python.exe backend\manage.py makemigrations --check --dry-run` - no changes detected.
-- `backend\.venv\Scripts\python.exe backend\manage.py test apps.accounts.tests apps.institutions.tests apps.resources.tests apps.bookings.tests apps.bookings.test_services apps.bookings.test_maintenance apps.bookings.test_maintenance_api apps.bookings.test_booking_api --keepdb --noinput` - 131 passed on PostgreSQL.
-- `git diff --check` - passed.
-- `npx vitest run` (in `frontend/`) - 19 passed (`client.test.js` 2, `campusTime.test.js` 4, `BookingWorkspace.test.jsx` 6, `MaintenanceWorkspace.test.jsx` 7).
-- `npm run lint` (in `frontend/`) - passed.
-- `npm run build` (in `frontend/`) - passed; 92 modules transformed.
+- Explicit backend test module run with `--keepdb`: 235 passed.
+- `python manage.py check`: passed.
+- `python manage.py makemigrations --check --dry-run`: no changes detected.
+- `npm test`: 70 passed across 12 files.
+- `npm run lint`: passed.
+- `npm run build`: passed; 99 modules transformed.
+- `git diff --check`: passed.
+- `python manage.py check --deploy --settings=config.settings.production`:
+  environment-gated; stopped because `DJANGO_DEBUG=false` and production
+  environment values are not configured locally.
 
 Known Failures:
 - The initial unlabelled Django test command discovered zero tests.
@@ -493,13 +547,14 @@ Proposed but Not Approved:
 | BUG-001 | Booking APIs are not implemented | Critical | Booking actions are not exposed over REST | Resolved in BE-005 |
 | BUG-002 | Booking services must require campus timezone configuration before interpreting local times | High | Booking operations must be blocked until campus timezone is configured | Resolved in BE-003 services |
 | BUG-003 | Notifications and analytics are unimplemented | Medium | Follow-on MVP features unavailable | Resolved in BE-009, BE-010 and BE-011 |
-| BUG-004 | Booking approvals and institution settings still render placeholders | Medium | Approval and settings workflows incomplete | Partially resolved: requester booking workspace implemented |
+| BUG-004 | Booking approval, institution settings and membership administration workflows | Medium | Admin and requester workflows incomplete | Booking review, institution settings and FE-007 membership UI implemented |
 | BUG-005 | Multi-label Django test discovery can collide on app test modules | Low | Prefer explicit app test labels | Open |
 
-### 8.1 V1 MVP backend gap register (audited 2026-12-06)
+### 8.1 V1 MVP backend gap register (audited 2026-12-07)
 
-Audited against `MVP TDD.md`, the ADR and this handoff. Every row is absent
-from repository code unless stated otherwise. Ordered by frontend dependency.
+Audited against `MVP TDD.md`, the ADR and this handoff. Status distinguishes
+implemented backend capability from remaining work. Ordered by frontend
+dependency.
 
 Drafted implementation tickets (all under `docs/tickets/`):
 `BE-007-institution-settings-api.md` (GAP-001),
@@ -511,31 +566,19 @@ Drafted implementation tickets (all under `docs/tickets/`):
 `BE-013-availability-aware-discovery.md` (GAP-009) and
 `BE-014-deployment-hardening.md` (GAP-010, GAP-011).
 
-| ID | Missing capability | Reference | Severity | Frontend dependency |
+| ID | Capability and current state | Reference | Severity | Status / frontend dependency |
 |---|---|---|---|---|
-| GAP-001 | No institution settings API. `Institution` has no serializer, `GET/PATCH /api/v1/institutions/` and `/institutions/{id}/` do not exist; name, email, phone and booking caps are editable only in Django Admin. | TDD 5.4, 12.2 | High | Institution settings screen; admin visibility of booking caps |
-| GAP-002 | Membership administration is list-only. `/api/v1/memberships/` is a `ListAPIView`; no detail, role change, suspend/reactivate or removal endpoint, and no membership audit. | TDD 6.3, 15.4 | High | User management beyond invitations; campus manager assignment depends on existing list |
-| GAP-003 | Notifications are absent. `apps/notifications` has no model, migration, serializer or route, and booking/maintenance services create no notification records. | TDD 10, 12.2 | High | Notification centre and booking-status feedback |
-| GAP-004 | Email delivery is unconfigured. Settings read only `EMAIL_BACKEND` and `DEFAULT_FROM_EMAIL`; `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` from TDD 17.2 are not wired, provider decision D-16 is open, and invitation mail uses the console backend with no delivery status or retry. | TDD 10.3, 17.2 | High (deployment) | Notification and invitation delivery |
-| GAP-005 | Analytics are absent. `apps/analytics` is a stub with no aggregation queries, endpoints or tenant/campus scoping tests. D-14 is deferred: v1 reports booked hours and counts only, with no utilisation percentage until opening-hour calendars exist. | TDD 11, 12.2, D-14 | Medium | Activity and utilisation-report dashboards |
-| GAP-006 | Password reset is absent. No `/api/v1/auth/password-reset/` or confirmation endpoints; TDD 6.4 and D-17 require a time-limited email reset before production, expressly deferred from the login slice. | TDD 6.4, D-17 | High (release) | Sign-in recovery; no current screen |
-| GAP-007 | Login throttling is absent. `REST_FRAMEWORK` defines no throttle classes, although TDD 15.1 requires rate limiting for login and password reset. | TDD 15.1 | Medium | None (security) |
-| GAP-008 | No generic audit trail. `BookingEvent`, `MaintenanceEvent` and `InstitutionInvitationEvent` exist, but membership, resource, campus and institution changes raise no `AuditEvent`. | TDD 7.2, 15.1 | Medium | Admin activity history; pairs with GAP-002 |
-| GAP-009 | Resource discovery has no availability interval filter. `ResourceFilter` covers campus, building, type, capacity and feature, so discovery relies on the separate `/bookings/availability/` call. | TDD 8.2 | Low | Browse-resources availability filter |
-| GAP-010 | No health/readiness endpoint for Render health checks. | TDD 17.3 | Low | None (deployment) |
-| GAP-011 | Production settings are incomplete. `CSRF_TRUSTED_ORIGINS` documented in TDD 17.2 is never read, secure-cookie/HTTPS settings are unverified, and required production environment variables are not validated at startup. | TDD 15.1, 17.2 | Medium (deployment) | None (deployment) |
-
-GAP-003 and GAP-004 are now implemented by BE-009 and BE-010: booking events
-raise notifications after commit, and each notification produces an
-`EmailDelivery` row that is sent through the configured backend and retried by
-`python manage.py send_pending_emails --limit=<n>`. GAP-005 is implemented by
-BE-011: the four read-only analytics endpoints report approved counts, clipped
-booked hours, most/least-used resources, campus-local peak periods and campus
-activity, with pending demand reported separately and the utilisation
-percentage left deferred under D-14. GAP-006 and GAP-007 are implemented by
-BE-012: non-enumerating password reset with single-use tokens, plus scoped
-login/reset throttling shared through the database cache. The remaining GAP
-rows are still open.
+| GAP-001 | Tenant-scoped institution settings API and Institution Admin settings screen are implemented. | TDD 5.4, 12.2 | High | Complete - BE-007 + FE-006 |
+| GAP-002 | Tenant-scoped membership detail, role change, suspend/reactivate APIs and FE-007 workspace are implemented. | TDD 6.3, 12.2, 15.4 | High | Complete - BE-008 + FE-007 |
+| GAP-003 | In-app notifications, booking email delivery and notification workspace are implemented. | TDD 10, 12.2 | High | Implemented - BE-009/010 + FE-003; staging SMTP/monitoring remains |
+| GAP-004 | SMTP configuration and notification retry are implemented; invitation attempts are persisted and surfaced, with token-rotating resend. | TDD 10.4, 17.2 | High (deployment) | Implemented - BE-010 + Phase 1 |
+| GAP-005 | Four read-only analytics endpoints and FE-004 workspace are implemented; utilisation percentage is deferred until opening-hour calendars exist (D-14). | TDD 11, 12.2, D-14 | Medium | Implemented - BE-011 + FE-004; staging validation remains |
+| GAP-006 | Non-enumerating password reset with single-use time-limited tokens and FE-005 screens are implemented. | TDD 6.4, D-17 | High (release) | Implemented - BE-012 + FE-005; release security validation remains |
+| GAP-007 | Scoped login/reset throttling backed by the shared database cache is implemented; cache provisioning remains a deployment step. | TDD 15.1 | Medium | Implemented - BE-012 |
+| GAP-008 | Immutable membership and institution-settings audit events are implemented; resource audit events remain future work. | TDD 7.2, 12.2, 15.4 | Medium | Implemented for MVP - BE-008; resource audit deferred |
+| GAP-009 | Resource discovery accepts timezone-aware `available_from` and `available_to` intervals and excludes overlapping approved bookings and blocking maintenance; the frontend converts campus-local inputs. | TDD 8.2 | Low | Implemented locally - BE-013; staging verification remains |
+| GAP-010 | Public database health endpoint is implemented at `GET /health/`. | TDD 17.3 | Low | Implemented - BE-014 |
+| GAP-011 | Production configuration now validates required secrets, hosts, PostgreSQL, HTTPS origins, mail backend and security settings; deploy verification remains a release gate. | TDD 15.1, 17.2 | Medium (deployment) | Implemented - BE-014 |
 
 Technical Debt:
 - Add a repeatable PostgreSQL verification service/configuration for CI.
@@ -563,7 +606,7 @@ Performance Concerns:
 | DEC-002 | What status response applies to pending/suspended institutions? | API consistency and security | Architect | Resolved: 403 |
 | DEC-003 | Can institution/campus booking policies loosen platform caps? | Booking validation policy | Architect | Resolved: no |
 | DEC-004 | Which utilisation denominator and peak-period definition apply (TDD D-14)? | Analytics metric definitions and tests | Architect | Deferred: v1 reports booked hours and counts only; utilisation awaits opening-hour calendars |
-| DEC-005 | Which email provider and delivery strategy applies for v1 (TDD D-16)? | Notification delivery, GAP-004 | Architect | Resolved: provider-agnostic SMTP; synchronous send after commit with recorded delivery and command-driven retry |
+| DEC-005 | Which email provider and delivery strategy applies for v1 (TDD D-16)? | Notification delivery, GAP-004 | Architect | Resolved: provider-agnostic SMTP; post-commit delivery with recorded status and command-driven retry; invitation resend rotates its token |
 
 The BE-005 booking and availability API contract is implemented as specified
 in the approved ticket.
@@ -572,21 +615,17 @@ in the approved ticket.
 
 # 10. CURRENT TASK
 
-Ticket ID: UNISPACE-FE-001 & V1 MVP Backend Gap Audit
-Title: Frontend Allocation-Register Identity, Responsive Review & Backend Gap Register
+Ticket ID: BE-013 / local v1 setup
+Title: Availability-aware discovery and local institution onboarding
 
 Status:
-Frontend identity (commits `11a0143`, `d6d1851`) implemented and pushed to
-`dev`. BE-009 (GAP-003), BE-010 (GAP-004), BE-011 (GAP-005) and BE-012
-(GAP-006, GAP-007) are implemented and tested on PostgreSQL. The remaining
-backend slices are institution settings (GAP-001) plus membership
-administration (GAP-002, GAP-008), then deployment hardening (GAP-010,
-GAP-011) and the discovery filter (GAP-009).
+Implemented and verified locally. Staging end-to-end, accessibility, and
+production-environment validation remain release gates.
 
 # 11. LAST COMPLETED TASK
 
 Tickets:
-UNISPACE-FE-001 Frontend Allocation-Register Identity & Responsive Review, and the V1 MVP Backend Gap Audit.
+Current-state audit and documentation reconciliation.
 
 Implementation Summary:
 - Replaced the interim `@fontsource/inter` styling with a custom CSS design system on Bootstrap 5: token and type layer in `index.css`, surface styling in `App.css`, and Archivo/Newsreader variable fonts.
@@ -594,26 +633,32 @@ Implementation Summary:
 - Restyled workspace chrome, ledger grids, status stamps and the resource, invitation, maintenance and booking surfaces; fixed invitation-row flex, stretched management cards and the odd-count resource grid cell.
 - Verified invitations and the expanded resource-management panel at 390px (no horizontal overflow), fixed the mobile login inset and topbar action alignment, and corrected invitation/management capitalisation.
 - Added the requester booking workspace and its Vitest suite; audited the backend against the TDD and ADR and recorded the v1 MVP gap register in section 8.1.
+- Added production startup validation, secure production settings and a generic public database health check (BE-014).
+- Added durable invitation delivery records, failure visibility in the API/admin/frontend and token-rotating safe resend.
+- Reconciled STATUS, TDD, ADR and ticket states with current implementation and verification results.
 
 Tests Executed:
-- Frontend `npx vitest run`: 19 passed (`client.test.js` 2, `campusTime.test.js` 4, `BookingWorkspace.test.jsx` 6, `MaintenanceWorkspace.test.jsx` 7).
-- Frontend `npm run lint`: passed.
-- Frontend `npm run build`: passed (92 modules transformed).
-- `git diff --check`: passed.
-- Backend suite not re-run in this slice; last verified PostgreSQL run remains 131 passed (2026-12-05).
+- Backend regression suite: 238 passed against PostgreSQL; focused resource
+  suite: 18 passed, including availability query-count coverage.
+- Frontend `npm test`: 72 passed across 13 files.
+- Frontend `npm run lint` and `npm run build`: passed (99 modules transformed).
+- `python manage.py check`, `makemigrations --check --dry-run`, and
+  `git diff --check`: passed.
+- Local frontend and API both returned HTTP 200; `/health/` reported the
+  database ready.
+- Production `check --deploy` is environment-gated and was not completed because local production environment values, including explicit `DJANGO_DEBUG=false`, are not configured.
 
 # 12. NEXT ACTION
 
 Immediate Next Task:
-Implement the section 8.1 gaps in dependency order:
-1. GAP-001 (`docs/tickets/BE-007-institution-settings-api.md`): institution settings read/update API and serializer validation against the platform caps, then wire the Institution settings screen.
-2. GAP-002/GAP-008 (`docs/tickets/BE-008-membership-administration-and-audit-events.md`): membership administration (detail, role change under invitation authority rules, suspend/reactivate) with immutable audit events.
-3. Booking approval queue screen against the existing `/api/v1/bookings/?status=pending/` list and approve/reject actions; no new endpoints required.
-4. GAP-003/GAP-004 (`docs/tickets/BE-009-in-app-notifications.md`, `BE-010-email-delivery-pipeline.md`): DONE - notification persistence, in-app API and post-commit email delivery for booking lifecycle events, with the `send_pending_emails` retry command.
-5. GAP-005 (`docs/tickets/BE-011-analytics-and-reporting.md`): DONE - booked-hours/counts, most/least-used, peak-period and campus reports behind `/api/v1/analytics/`; utilisation percentage deferred with D-14.
-6. GAP-009 (`docs/tickets/BE-013-availability-aware-discovery.md`): availability filter on resource discovery.
-7. GAP-006/GAP-007 (`BE-012-password-reset-and-auth-throttling.md`): DONE - non-enumerating password reset with single-use tokens and scoped login/reset throttling over the database cache; run `createcachetable` per environment.
-8. Release hardening: GAP-010/GAP-011 (`BE-014-deployment-hardening.md`).
+1. Complete SEC-001's resolved-route/method matrix and targeted authorization
+   tests; keep the PostgreSQL workflow green.
+2. Run staging end-to-end workflows for requester booking, reviewer lifecycle,
+   amendments, maintenance conflicts, membership administration, notifications
+   and recovery.
+3. Complete responsive/accessibility and production configuration reviews.
+   Recurring series, occurrence management and recurrence-specific conflict/
+   exception behavior are deferred in `ROADMAP.md`.
 
 ---
 
@@ -625,6 +670,15 @@ Important Context:
   do not prove the PostgreSQL exclusion constraint.
 
 Recent Changes:
+- Local v1 milestone: availability-aware discovery, campus-timezone filters,
+  PostgreSQL local setup and first-institution onboarding guide; full backend
+  and frontend checks pass. SEC-001 CI and staging/release verification remain.
+- Implemented BE-008 membership detail, role changes, suspend/reactivate and
+  tenant-scoped immutable audit events for membership and institution settings;
+  added migration 0008 and 17 focused API tests.
+- MVP Phase 1 changes: BE-014 production hardening and public health endpoint;
+  persistent invitation email delivery status and safe resend; reconciled
+  implementation documents and release sequence.
 - Implemented BE-012 (password reset and authentication throttling):
   non-enumerating reset request/confirm endpoints, single-use time-limited
   tokens with `invalid_password_reset` errors, scoped `auth_login`,

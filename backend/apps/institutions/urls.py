@@ -16,10 +16,21 @@ from .views import (
     InstitutionInvitationRevokeView,
     InstitutionInvitationListCreateView,
     InstitutionMembershipListView,
+    InstitutionMembershipDetailView,
+    InstitutionMembershipSuspendView,
+    InstitutionMembershipReactivateView,
+    AuditEventListView,
+    AuditEventDetailReadOnlyView,
+    InstitutionSettingsView,
     CampusListCreateView,
 )
 
 urlpatterns = [
+    path(
+        'institutions/<uuid:pk>/',
+        InstitutionSettingsView.as_view(),
+        name='institution-settings',
+    ),
     path('campuses/', CampusListCreateView.as_view(), name='campus-list'),
     path('campuses/<uuid:pk>/', CampusDetailView.as_view(), name='campus-detail'),
     path(
@@ -55,6 +66,27 @@ urlpatterns = [
         name='campus-assignment-detail',
     ),
     path('memberships/', InstitutionMembershipListView.as_view(), name='membership-list'),
+    path(
+        'memberships/<uuid:pk>/',
+        InstitutionMembershipDetailView.as_view(),
+        name='membership-detail',
+    ),
+    path(
+        'memberships/<uuid:pk>/suspend/',
+        InstitutionMembershipSuspendView.as_view(),
+        name='membership-suspend',
+    ),
+    path(
+        'memberships/<uuid:pk>/reactivate/',
+        InstitutionMembershipReactivateView.as_view(),
+        name='membership-reactivate',
+    ),
+    path('audit-events/', AuditEventListView.as_view(), name='audit-event-list'),
+    path(
+        'audit-events/<uuid:pk>/',
+        AuditEventDetailReadOnlyView.as_view(),
+        name='audit-event-detail-read-only',
+    ),
     path(
         'invitations/',
         InstitutionInvitationListCreateView.as_view(),

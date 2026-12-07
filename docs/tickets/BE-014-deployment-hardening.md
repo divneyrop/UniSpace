@@ -5,7 +5,8 @@ Title: Health endpoint and production configuration hardening
 Gap Reference: GAP-010, GAP-011 (`STATUS.md` section 8.1)
 
 Status:
-Ready for implementation.
+Implemented locally. Focused health/settings tests pass; final full-suite,
+`check --deploy` and migration verification are tracked in `STATUS.md`.
 
 Objective:
 Make the backend deployable and observable on Render/Neon with a health check,
@@ -23,8 +24,10 @@ Scope:
 - Wire `CSRF_TRUSTED_ORIGINS` from the environment as a comma-separated list,
   matching the existing `CORS_ALLOWED_ORIGINS` parsing.
 - Harden the production settings module:
-  - Require `DJANGO_DEBUG=False`, a non-empty `ALLOWED_HOSTS`, `DATABASE_URL`,
-    `CORS_ALLOWED_ORIGINS` and an https `FRONTEND_BASE_URL`.
+  - Require explicit `DJANGO_DEBUG=False`, a strong `DJANGO_SECRET_KEY`,
+    `DJANGO_ALLOWED_HOSTS`, PostgreSQL `DATABASE_URL`,
+    `CORS_ALLOWED_ORIGINS`, `CSRF_TRUSTED_ORIGINS` and an HTTPS
+    `FRONTEND_BASE_URL`.
   - Enable `SECURE_SSL_REDIRECT`, `SESSION_COOKIE_SECURE`,
     `CSRF_COOKIE_SECURE`, `SECURE_HSTS_SECONDS` (configurable, default one
     year), `SECURE_PROXY_SSL_HEADER`, `SECURE_CONTENT_TYPE_NOSNIFF`,
@@ -35,8 +38,9 @@ Scope:
 - Add startup validation in `config/settings/production.py` that raises
   `ImproperlyConfigured` with the variable name, never its value.
 - Update `backend/.env.example` with every variable the settings read, including
-  `CSRF_TRUSTED_ORIGINS`, mail settings, `JWT_*`, `INVITATION_EXPIRY_DAYS`,
-  `PASSWORD_RESET_TIMEOUT` and throttle rates, with placeholder values only.
+  database connection, CORS/CSRF, mail settings, `JWT_*`,
+  `INVITATION_EXPIRY_DAYS`, `PASSWORD_RESET_TIMEOUT`, throttle rates and HSTS,
+  with placeholder values only.
 - Verify `python manage.py check --deploy` output is clean apart from documented,
   accepted warnings.
 - Document the release sequence in `docs/STATUS.md`: `migrate`, then
@@ -54,8 +58,11 @@ Acceptance Criteria:
   exception detail.
 - Production settings reject missing or unsafe configuration at import time
   with the offending variable named and no secret value echoed.
+- Production PostgreSQL connections require an accepted SSL mode.
 - `CSRF_TRUSTED_ORIGINS`, secure-cookie, HSTS and proxy-header settings are
   applied in production and absent or disabled in development.
+- HSTS subdomain and preload remain disabled until all production subdomains
+  have been reviewed.
 - The console email backend is refused in production.
 - `.env.example` lists every environment variable the settings read and no real
   secrets.

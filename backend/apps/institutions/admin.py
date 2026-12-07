@@ -10,8 +10,10 @@ from .invitations import create_invitation
 from .models import (
     Building,
     Campus,
+    AuditEvent,
     Institution,
     InstitutionInvitation,
+    InstitutionInvitationEmailDelivery,
     InstitutionInvitationEvent,
     InstitutionMembership,
     MembershipCampus,
@@ -50,7 +52,7 @@ class InstitutionAdmin(admin.ModelAdmin):
         form = InstitutionAdminInvitationForm(request.POST or None)
         if request.method == 'POST' and form.is_valid():
             try:
-                create_invitation(
+                invitation = create_invitation(
                     email=form.cleaned_data['email'],
                     role=InstitutionMembership.Role.INSTITUTION_ADMIN,
                     campuses=[],
@@ -60,10 +62,37 @@ class InstitutionAdmin(admin.ModelAdmin):
             except APIException as error:
                 form.add_error(None, str(error.detail))
             else:
+                delivery = invitation.email_deliveries.order_by(
+                    '-created_at',
+                    '-id',
+                ).first()
+                if (
+                    delivery is not None
+                    and delivery.status
+                    == InstitutionInvitationEmailDelivery.Status.FAILED
+                ):
+                    message = (
+                        'Invitation created, but email delivery failed. '
+                        'Check mail configuration and resend the invitation.'
+                    )
+                    level = messages.WARNING
+                elif (
+                    delivery is not None
+                    and delivery.status
+                    == InstitutionInvitationEmailDelivery.Status.SENT
+                ):
+                    message = f'Invitation email sent to {form.cleaned_data["email"]}.'
+                    level = messages.SUCCESS
+                else:
+                    message = (
+                        f'Invitation created for {form.cleaned_data["email"]}; '
+                        'email delivery is pending.'
+                    )
+                    level = messages.INFO
                 self.message_user(
                     request,
-                    f'Invitation sent to {form.cleaned_data["email"]}.',
-                    level=messages.SUCCESS,
+                    message,
+                    level=level,
                 )
                 return HttpResponseRedirect(
                     reverse(
@@ -93,6 +122,32 @@ class InstitutionMembershipAdmin(admin.ModelAdmin):
     search_fields = ('user__email', 'institution__name')
     autocomplete_fields = ('user', 'institution')
     list_select_related = ('user', 'institution')
+
+
+@admin.register(AuditEvent)
+class AuditEventAdmin(admin.ModelAdmin):
+    list_display = ('action', 'object_type', 'object_id', 'actor_user', 'institution', 'created_at')
+    list_filter = ('institution', 'action', 'object_type')
+    search_fields = ('action', 'object_type', 'actor_user__email')
+    readonly_fields = (
+        'actor_user',
+        'institution',
+        'action',
+        'object_type',
+        'object_id',
+        'metadata',
+        'created_at',
+    )
+    list_select_related = ('actor_user', 'institution')
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(Campus)
@@ -168,6 +223,39 @@ class InstitutionInvitationEventAdmin(admin.ModelAdmin):
     search_fields = ('invitation__email', 'actor__email')
     readonly_fields = ('invitation', 'event_type', 'actor', 'created_at')
     list_select_related = ('invitation', 'actor')
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(InstitutionInvitationEmailDelivery)
+class InstitutionInvitationEmailDeliveryAdmin(admin.ModelAdmin):
+    list_display = (
+        'invitation',
+        'recipient',
+        'status',
+        'attempts',
+        'created_at',
+        'sent_at',
+    )
+    list_filter = ('status', 'created_at')
+    search_fields = ('recipient', 'invitation__institution__name')
+    readonly_fields = (
+        'invitation',
+        'recipient',
+        'status',
+        'attempts',
+        'last_error',
+        'created_at',
+        'sent_at',
+    )
+    list_select_related = ('invitation', 'invitation__institution')
 
     def has_add_permission(self, request):
         return False

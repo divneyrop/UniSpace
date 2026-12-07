@@ -24,6 +24,10 @@ sequence.
 It is a design baseline, not evidence that any feature has already been
 implemented.
 
+For implementation reality, verified tests, deployment readiness and remaining
+work, use [`STATUS.md`](./STATUS.md). Features below describe the target
+contract; their presence here alone does not mean they are complete.
+
 ### 1.1 Source scope
 
 The MVP baseline includes:
@@ -526,6 +530,14 @@ All requester cancellations are limited to before the booking start and
 require a reason. Institution Admins may also cancel within their
 institution; Campus Managers may also cancel within assigned campuses.
 
+Membership detail, role and status administration is restricted to active
+Institution Admin membership in the selected institution. The last active
+Institution Admin cannot be demoted or suspended, and an administrator cannot
+change their own role or suspend their own membership. Invited memberships must
+be accepted before status actions; suspending an active membership denies its
+next tenant request. Changing a Campus Manager to another role removes their
+campus assignments in the same transaction.
+
 ### 6.4 Authentication
 
 MVP scope includes JWT authentication using Django REST Framework and
@@ -934,23 +946,15 @@ Index on `(status, created_at)` serves the retry command.
 
 #### AuditEvent
 
-**Recommended security and accountability entity.** Record important
-actions such as role changes, resource changes, booking
-approvals/rejections, and maintenance scheduling.
-
-Suggested fields:
-
--   `id`
--   `actor_user_id` --- nullable for system actions.
--   `institution_id` --- nullable for platform events.
--   `action`
--   `object_type`
--   `object_id`
--   `metadata` --- carefully controlled JSON data.
--   `created_at`
-
-Do not log passwords, access tokens, secrets, or unnecessary personal
-data.
+The implemented append-only `AuditEvent` model records membership role and
+status changes and institution settings updates. It stores a UUID id, nullable
+actor user (`SET_NULL`), nullable institution (`PROTECT`), action, object type,
+UUID object id, controlled JSON metadata and creation time. Indexes support
+institution history and object lookup. Model updates and deletes are refused;
+the Django admin and API expose no write controls. `GET /audit-events/` is
+Institution Admin only and returns only the active institution's events.
+Metadata excludes credentials, tokens and unrelated personal data. Resource,
+booking and maintenance audit events remain future work.
 
 ### 7.3 Data integrity and deletion
 
@@ -1028,6 +1032,14 @@ MVP search and filters should support:
 Availability filtering must use the same conflict rules as booking
 creation. A search result is an availability snapshot; the final booking
 operation must re-check availability transactionally.
+
+The resource list accepts both timezone-aware ISO-8601 query parameters
+`available_from` and `available_to`. It returns only active resources without
+overlapping approved bookings or scheduled/in-progress maintenance in the
+requested half-open interval. Either missing parameter returns
+`availability_interval_required`; malformed, naive, reversed, or longer than
+seven-day intervals return `invalid_availability_interval`. The interval uses
+absolute instants, and availability is a snapshot rather than a reservation.
 
 ------------------------------------------------------------------------
 
@@ -1221,7 +1233,11 @@ report approval success.
     effective value is the strictest configured cap.
 
 Campus opening-hour schedules, holiday calendars, recurring bookings,
-and special operating-day rules are deferred from booking v1.
+and special operating-day rules are deferred from booking v1. Recurring
+booking series, occurrence rules and recurrence-specific exceptions are future
+product work; see [`ROADMAP.md`](ROADMAP.md). No recurrence model or API is part
+of this MVP. Interval-based discovery stays within the BE-013 contract; slot
+generation and alternative suggestions require a separately approved API scope.
 
 ### 9.7 Maintenance conflict behaviour
 
@@ -1369,6 +1385,12 @@ Retry:
   `last_error`. `sent` rows are never re-sent, so retries are idempotent.
 - Invitation email uses the same SMTP configuration and is sent after the
   invitation transaction commits.
+- Invitation delivery attempts are persisted separately from notification
+  `EmailDelivery` rows. Each attempt records recipient, pending/sent/failed
+  status, attempt count, safe error class and timestamps. Do not persist the
+  invitation token, URL or email body. A failed delivery is visible in the
+  invitation API and admin; the supported retry is resend, which rotates the
+  single-use token and creates a fresh attempt.
 
 Configuration (environment, documented in `backend/.env.example`):
 
@@ -1553,8 +1575,15 @@ serializers and tests.
   Current user/context                `GET /users/me/`, `GET /memberships/`,
                                       `POST /active-institution/` (if active context is explicit)
 
-  Institutions                        `GET /institutions/`, `POST /institutions/`,
-                                      `GET /institutions/{id}/`, `PATCH /institutions/{id}/`
+  Institutions                        `GET /institutions/{id}/`,
+                                      `PATCH /institutions/{id}/`
+
+  Memberships                         `GET /memberships/`, `GET /memberships/{id}/`,
+                                      `PATCH /memberships/{id}/`,
+                                      `POST /memberships/{id}/suspend/`,
+                                      `POST /memberships/{id}/reactivate/`
+
+  Audit events                        `GET /audit-events/?action=&object_type=&object_id=`
 
   Campuses                            `GET /campuses/`, `POST /campuses/`, `GET /campuses/{id}/`,
                                       `PATCH /campuses/{id}/`
@@ -1613,14 +1642,17 @@ Institution Admins and assigned Campus Managers may review within scope.
 Availability reports free only when neither approved bookings nor blocking
 maintenance overlaps the requested interval.
 
-Implemented in the repository: authentication, current-user context, campuses,
-buildings, campus assignments, memberships (list only), invitations, resources,
+Implemented in the repository: authentication, current-user context, institution
+settings (`GET/PATCH /institutions/{id}/`), campuses,
+buildings, campus assignments, membership administration (list, detail, role
+change, suspend/reactivate), immutable membership and institution-settings audit
+events, invitations, resources,
 resource types, resource features, bookings, booking review, booking
 amendments, availability, maintenance, notifications (including the unread
 count), analytics reporting, non-enumerating password reset and scoped
-login/reset throttling. Not yet implemented: institution settings
-(`GET/PATCH /institutions/{id}/`) and membership administration beyond the
-read-only list. The ordered backend gap register with frontend dependencies
+login/reset throttling. The membership administration screen (FE-007) is
+implemented and committed as `f5ac043`.
+The ordered backend gap register with frontend dependencies
 lives in `STATUS.md` section 8.1.
 
 ### 12.3 HTTP status guidance
@@ -1657,7 +1689,7 @@ scope can avoid confirming its existence. Apply this consistently.
 
 ``` json
 {
-  "resource": "resource-uuid",
+  "resource_id": "resource-uuid",
   "start_at": "2027-02-10T09:00:00+03:00",
   "end_at": "2027-02-10T11:00:00+03:00",
   "purpose": "Project group meeting"
@@ -2030,15 +2062,27 @@ DJANGO_SECRET_KEY=
 DJANGO_DEBUG=False
 DJANGO_ALLOWED_HOSTS=
 DATABASE_URL=
+DATABASE_SSL_REQUIRE=False
+DATABASE_CONN_MAX_AGE=600
 CORS_ALLOWED_ORIGINS=
 CSRF_TRUSTED_ORIGINS=
 JWT_ACCESS_TOKEN_LIFETIME_MINUTES=
 JWT_REFRESH_TOKEN_LIFETIME_DAYS=
+EMAIL_BACKEND=
 EMAIL_HOST=
 EMAIL_PORT=
 EMAIL_HOST_USER=
 EMAIL_HOST_PASSWORD=
+EMAIL_USE_TLS=
+EMAIL_TIMEOUT=
 DEFAULT_FROM_EMAIL=
+FRONTEND_BASE_URL=
+INVITATION_EXPIRY_DAYS=
+PASSWORD_RESET_TIMEOUT=
+AUTH_LOGIN_THROTTLE_RATE=
+AUTH_PASSWORD_RESET_THROTTLE_RATE=
+AUTH_PASSWORD_RESET_CONFIRM_THROTTLE_RATE=
+SECURE_HSTS_SECONDS=
 ```
 
 Frontend `.env.example`:
@@ -2048,7 +2092,12 @@ VITE_API_BASE_URL=
 ```
 
 Do not commit `.env` files containing credentials. Validate required
-production settings at startup.
+production settings at startup. Production requires `DJANGO_DEBUG=False`,
+`DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS`, `DATABASE_URL`, HTTPS CORS/CSRF
+origins and `FRONTEND_BASE_URL`; it refuses the console mail backend. Configure
+SMTP host and a valid port when using Django's SMTP backend. PostgreSQL SSL is
+required in production. HSTS subdomain and preload flags stay disabled until
+the production domain and every subdomain have been reviewed.
 
 ### 17.3 Deployment checklist
 
@@ -2058,6 +2107,11 @@ variables. - Run migrations as a controlled release step. - Configure
 allowed hosts, CORS, CSRF and HTTPS settings. - Configure health checks
 and application logs. - Verify static/admin assets if Django admin is
 used.
+
+Before serving traffic in each environment, run `python manage.py migrate`,
+then `python manage.py createcachetable` for the database-backed authentication
+throttle cache. The health endpoint is `GET /health/`; it checks database
+connectivity and returns only generic status information.
 
 **Database --- Neon** - Create separate development/staging/production
 databases or branches as appropriate. - Use a least-privilege
@@ -2093,7 +2147,8 @@ and an operational plan before making them service commitments.
 ## 18. Implementation roadmap
 
 Build in vertical slices so each phase produces working, testable
-functionality.
+functionality. This is the original target roadmap; consult `STATUS.md` for
+what is currently implemented and independently verified.
 
 ### Phase 0 --- Repository and engineering foundation
 
@@ -2143,63 +2198,62 @@ campus hierarchy and manage discoverable resources.
 
 ### Phase 3 --- Booking engine
 
--   Implement booking model and lifecycle.
--   Implement availability queries.
--   Expose tenant-scoped booking and availability REST APIs over the
-    lifecycle services.
--   Implement the minimal maintenance interval model and conflict checks.
--   Implement transactional approval and rejection operations.
--   Add PostgreSQL exclusion constraint or the selected equivalent.
--   Add concurrent booking tests.
--   Implement booking history and cancellation rules.
--   Implement pending-request edits and the approved-booking amendment
-    workflow.
+-   Implemented: booking model, lifecycle services, tenant-scoped REST APIs,
+    availability queries and PostgreSQL approved-booking exclusion constraint.
+-   Implemented: maintenance intervals and transactional conflict checks using
+    shared Resource-row locking.
+-   Implemented: approval, rejection, cancellation, pending-request edits,
+    approved-booking amendments and immutable booking history.
+-   Implemented and locally verified: requester and reviewer workspaces,
+    campus-local time handling, validation/conflict feedback and API-driven
+    lifecycle actions.
+-   Remaining: integrated staging end-to-end acceptance and release checks.
 
-**Exit criteria:** The system reliably prevents conflicting booking and
-maintenance intervals under concurrent requests, and authorised clients
-can create, review, amend and cancel bookings through the API.
+**Backend and frontend implementation exit criteria:** Met locally. PostgreSQL
+overlap and booking-versus-maintenance concurrency protections have regression
+coverage; authorized requester and reviewer workflows are implemented. Staging
+end-to-end acceptance remains open before release acceptance.
 
 ### Phase 4 --- Maintenance and notifications
 
--   Complete maintenance management workflows, administrative screens,
-    and logs on top of the Phase 3 interval model.
--   Preserve the Phase 3 rule that maintenance cannot silently invalidate
-    an approved booking.
--   Implement in-app notifications.
--   Configure email delivery.
--   Implement delivery failure handling.
--   Add reminders only when a reliable scheduler is selected.
+-   Implemented: maintenance scheduling/lifecycle and immutable history,
+    shared availability protection, in-app booking notifications, post-commit
+    email delivery, recorded delivery state and command-driven retry.
+-   Implemented: invitation email failure visibility with token-rotating resend.
+-   Implemented: notification center frontend (FE-003).
+-   Remaining: staging SMTP verification and operational monitoring.
+-   Reminders remain out of scope until a reliable scheduler is selected.
 
-**Exit criteria:** Maintenance affects availability correctly and
-booking state changes produce appropriate notifications.
+**Backend exit criteria:** Met in BE-004/009/010; complete the frontend and
+staging checks before treating the end-user workflow as release-ready.
 
 ### Phase 5 --- Analytics and dashboards
 
--   Confirm metric definitions with stakeholders.
--   Implement overview and utilisation queries.
--   Implement most/least-used resources.
--   Implement peak-period and campus activity reports.
--   Add tenant/campus permission tests.
--   Validate reports against known test datasets.
+-   Implemented: read-only overview, booked-hours/counts, resource usage,
+    campus activity and peak-period reports with tenant/campus authorization.
+-   D-14 remains deferred: do not report a utilisation percentage until
+    opening-hour/calendar denominators are defined.
+-   Implemented: analytics workspace frontend (FE-004).
+-   Remaining: staging validation.
 
-**Exit criteria:** Report values are reproducible, correctly scoped, and
-documented.
+**Backend exit criteria:** Met in BE-011; frontend and staging acceptance
+remain.
 
 ### Phase 6 --- Frontend completion and release hardening
 
 Frontend work should progress alongside backend phases, but complete the
 end-to-end workflows here:
 
--   Authentication and role-aware navigation.
--   Institution and resource administration screens.
--   Resource discovery and availability.
--   Booking and approval screens.
--   Maintenance screens.
--   Notifications and analytics dashboards.
--   Responsive layouts and accessibility review.
--   End-to-end tests.
--   Staging deployment, security review, backup/restore test, and load
-    testing.
+-   Implemented: authentication, role-aware navigation, resource and
+    maintenance workflows, invitation acceptance/management, requester and
+    reviewer booking, notifications, analytics, password-reset screens,
+    institution settings and membership administration (FE-007 committed as
+    `f5ac043`).
+-   Implemented locally: availability-aware resource discovery (BE-013) and its
+    campus-timezone frontend filter. Integrated staging verification remains.
+-   Complete responsive/accessibility review and end-to-end workflow tests.
+-   Complete staging deployment, production configuration verification,
+    security review, backup/restore test and load testing.
 
 **Exit criteria:** The agreed MVP workflows work end to end in staging
 and release blockers are resolved.
@@ -2252,12 +2306,12 @@ phase. Do not silently convert assumptions into product policy.
 
   D-13              Opening hours and booking limits? Calendars deferred; platform caps 4 hours/60 days; institution/campus may only tighten. Phase 3
 
-  D-14              What are utilisation definitions? Agree denominator and peak-period definitions before analytics. Phase 5
+  D-14              What are utilisation definitions? Resolved for v1: report approved booked hours/counts and peak periods; defer utilisation percentage until opening-hour calendars define a denominator. Phase 5
 
   D-15              What timezone applies? Require a deliberately configured campus IANA timezone; store UTC; no universal default. Phase 3
-  D-16              Which email provider will   Select provider before    Phase 4
-                    be used?                    production notification   
-                                                rollout                   
+  D-16              Which email provider will   Resolved: provider-agnostic SMTP;
+                    be used?                    post-commit delivery with recorded
+                                                state and command-driven retry. Phase 4
 
   D-17              What is the password reset  Resolved: non-enumerating
                     and account recovery        email reset, single-use

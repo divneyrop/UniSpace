@@ -286,18 +286,33 @@ Implemented and supported by repository code:
 - Shared X-Institution-ID tenant resolution.
 - Institution, campus, building and resource APIs.
 - Resource, invitation, maintenance, and requester booking frontend workflows
-  on Bootstrap 5 with a custom CSS design system (Archivo/Newsreader, shared
-  tokens and surfaces) and 19 Vitest component tests.
-- Migration structure, SQLite application tests, and 131 PostgreSQL tests.
+  plus reviewer booking, notification, analytics, password-reset, institution
+  settings and membership administration workspaces on Bootstrap 5 with the
+  custom CSS design system (Archivo/Newsreader, shared tokens and surfaces).
+- Frontend regression suite: 70 tests across 12 files; lint and production
+  build pass. Backend PostgreSQL regression suite: 235 tests pass.
 
-Not implemented (ordered gap register in `STATUS.md` section 8.1):
+Implemented after the initial BE-005 baseline:
 
-- Institution settings API.
-- Membership administration beyond the read-only list.
-- Notifications and email delivery configuration.
-- Analytics and reporting.
-- Password reset, login throttling, and generic audit events.
-- Health endpoint and complete production settings validation.
+- In-app notifications, provider-agnostic SMTP delivery, persisted notification
+  delivery state and command-driven retry (BE-009/010).
+- Analytics endpoints for approved booking counts/hours, resource use,
+  campus activity and peak periods (BE-011); utilisation percentage remains
+  deferred until opening-hour calendars define its denominator.
+- Non-enumerating password reset and shared database-backed authentication
+  throttling (BE-012).
+- Public database health check and strict production settings validation
+  (BE-014).
+- Invitation email delivery status and safe resend. Delivery records exclude
+  the invitation token, URL and message body; resend rotates the token.
+
+Institution settings and immutable membership/institution-settings audit
+events are implemented with tenant scoping. The FE-007 membership
+administration workspace is implemented and committed as `f5ac043`. Remaining
+MVP implementation is availability-aware discovery (BE-013); staging
+end-to-end and production-environment verification remain release work.
+Resource audit events are deferred. See `STATUS.md` section 8.1 for the current
+gap register and next steps.
 
 ## Open Decisions
 
@@ -307,7 +322,9 @@ domain-service, and shared availability-locking boundaries above. Two
 product/operational decisions are now settled: the first release reports booked
 hours and counts rather than a utilisation percentage until opening-hour
 calendars exist (TDD D-14 deferred), and email uses provider-agnostic SMTP with
-recorded delivery and command-driven retry (TDD D-16).
+recorded delivery and command-driven retry (TDD D-16). Production settings
+require explicit secure configuration; HSTS subdomain and preload remain
+disabled until the production domain is reviewed.
 
 ## References
 
