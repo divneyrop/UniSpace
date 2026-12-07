@@ -9,6 +9,7 @@ from .booking_policies import (
 from .models import (
     Building,
     Campus,
+    AuditEvent,
     Institution,
     InstitutionInvitation,
     InstitutionMembership,
@@ -220,6 +221,44 @@ class InstitutionMembershipSummarySerializer(serializers.ModelSerializer):
             }
             for assignment in membership.campus_assignments.all()
         ]
+
+
+class InstitutionMembershipRoleUpdateSerializer(
+    RejectManagedInputMixin,
+    serializers.ModelSerializer,
+):
+    managed_input_fields = (RejectManagedInputMixin.managed_input_fields - {'role'}) | {
+        'campus_assignments',
+        'institution',
+        'joined_at',
+        'user',
+    }
+    role = serializers.ChoiceField(choices=InstitutionMembership.Role.choices)
+
+    class Meta:
+        model = InstitutionMembership
+        fields = ['role']
+
+
+class AuditEventSerializer(serializers.ModelSerializer):
+    actor_email = serializers.EmailField(
+        source='actor_user.email',
+        read_only=True,
+        allow_null=True,
+    )
+
+    class Meta:
+        model = AuditEvent
+        fields = [
+            'id',
+            'actor_email',
+            'action',
+            'object_type',
+            'object_id',
+            'metadata',
+            'created_at',
+        ]
+        read_only_fields = fields
 
 
 class BuildingSerializer(RejectManagedInputMixin, serializers.ModelSerializer):

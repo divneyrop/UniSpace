@@ -304,9 +304,10 @@ Implemented after the initial BE-005 baseline:
 - Invitation email delivery status and safe resend. Delivery records exclude
   the invitation token, URL and message body; resend rotates the token.
 
-Remaining implementation gaps are tracked with explicit status in
-`STATUS.md` section 8.1. Institution settings, membership administration and
-generic membership/resource/institution audit events remain planned.
+Institution settings and immutable membership/institution-settings audit
+events are implemented with tenant scoping. Membership administration APIs are
+implemented; the frontend remains tracked in FE-007. Resource audit events and
+other remaining gaps are tracked in `STATUS.md` section 8.1.
 
 ## Open Decisions
 

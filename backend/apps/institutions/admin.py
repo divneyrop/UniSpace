@@ -10,6 +10,7 @@ from .invitations import create_invitation
 from .models import (
     Building,
     Campus,
+    AuditEvent,
     Institution,
     InstitutionInvitation,
     InstitutionInvitationEmailDelivery,
@@ -121,6 +122,32 @@ class InstitutionMembershipAdmin(admin.ModelAdmin):
     search_fields = ('user__email', 'institution__name')
     autocomplete_fields = ('user', 'institution')
     list_select_related = ('user', 'institution')
+
+
+@admin.register(AuditEvent)
+class AuditEventAdmin(admin.ModelAdmin):
+    list_display = ('action', 'object_type', 'object_id', 'actor_user', 'institution', 'created_at')
+    list_filter = ('institution', 'action', 'object_type')
+    search_fields = ('action', 'object_type', 'actor_user__email')
+    readonly_fields = (
+        'actor_user',
+        'institution',
+        'action',
+        'object_type',
+        'object_id',
+        'metadata',
+        'created_at',
+    )
+    list_select_related = ('actor_user', 'institution')
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(Campus)

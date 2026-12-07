@@ -163,6 +163,12 @@ class CanManageCampusAssignments(BasePermission):
         return membership.role == InstitutionMembership.Role.INSTITUTION_ADMIN
 
 
+class CanManageMemberships(BasePermission):
+    def has_permission(self, request, view):
+        membership = get_active_membership(request)
+        return membership.role == InstitutionMembership.Role.INSTITUTION_ADMIN
+
+
 class IsPlatformAdmin(BasePermission):
     def has_permission(self, request, view):
         return bool(

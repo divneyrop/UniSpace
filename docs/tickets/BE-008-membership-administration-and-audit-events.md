@@ -5,7 +5,7 @@ Title: Membership administration and immutable audit events
 Gap Reference: GAP-002 and GAP-008 (`STATUS.md` section 8.1)
 
 Status:
-Ready for implementation.
+Implemented; membership and audit API suites pass.
 
 Objective:
 Give Institution Admins a complete, tenant-scoped membership management surface

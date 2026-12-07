@@ -266,6 +266,64 @@ class MembershipCampus(models.Model):
         return f'{self.membership} - {self.campus}'
 
 
+class AuditEventQuerySet(models.QuerySet):
+    def update(self, **kwargs):
+        # Preserve the declared SET_NULL behavior when an actor is deleted;
+        # reject all other direct QuerySet edits to the audit record.
+        if kwargs != {'actor_user': None}:
+            raise ValidationError('Audit events are immutable.')
+        return super().update(**kwargs)
+
+    def delete(self):
+        raise ValidationError('Audit events are immutable.')
+
+
+class AuditEvent(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    actor_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='institution_audit_events',
+    )
+    institution = models.ForeignKey(
+        Institution,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='audit_events',
+    )
+    action = models.CharField(max_length=100)
+    object_type = models.CharField(max_length=64)
+    object_id = models.UUIDField()
+    metadata = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    objects = AuditEventQuerySet.as_manager()
+
+    class Meta:
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(
+                fields=['institution', '-created_at'],
+                name='audit_inst_created_idx',
+            ),
+            models.Index(
+                fields=['object_type', 'object_id'],
+                name='audit_obj_idx',
+            ),
+        ]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError('Audit events are immutable.')
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError('Audit events are immutable.')
+
+
 class InstitutionInvitation(models.Model):
     class Status(models.TextChoices):
         PENDING = 'pending', 'Pending'

@@ -101,13 +101,10 @@ Completed:
   were re-checked at 390px with no horizontal overflow.
 
 In Progress:
-- Booking approval queue and institution settings screens remain placeholders in
-  `App.jsx`; institution settings and membership administration APIs remain
-  backend work. Reviewer and notification workspaces are separate frontend
-  tickets and can proceed without changing backend scope.
+- Institution membership administration UI (FE-007), using the tenant-scoped
+  membership and audit APIs delivered by BE-008.
 
 Not Started:
-- Generic audit events and membership administration (BE-008, section 8.1).
 - QR, M-Pesa, AI, real-time updates and exam scheduling.
 
 Blocked:
@@ -518,7 +515,7 @@ Proposed but Not Approved:
 | BUG-001 | Booking APIs are not implemented | Critical | Booking actions are not exposed over REST | Resolved in BE-005 |
 | BUG-002 | Booking services must require campus timezone configuration before interpreting local times | High | Booking operations must be blocked until campus timezone is configured | Resolved in BE-003 services |
 | BUG-003 | Notifications and analytics are unimplemented | Medium | Follow-on MVP features unavailable | Resolved in BE-009, BE-010 and BE-011 |
-| BUG-004 | Booking approvals and institution settings still render placeholders | Medium | Approval and settings workflows incomplete | Partially resolved: requester booking workspace implemented |
+| BUG-004 | Booking approval, institution settings and membership administration workflows | Medium | Admin and requester workflows incomplete | Booking review and institution settings implemented; FE-007 membership UI remains |
 | BUG-005 | Multi-label Django test discovery can collide on app test modules | Low | Prefer explicit app test labels | Open |
 
 ### 8.1 V1 MVP backend gap register (audited 2026-12-07)
@@ -539,14 +536,14 @@ Drafted implementation tickets (all under `docs/tickets/`):
 
 | ID | Capability and current state | Reference | Severity | Status / frontend dependency |
 |---|---|---|---|---|
-| GAP-001 | Institution settings API supports tenant-scoped reads and Institution Admin updates; institution settings UI remains. | TDD 5.4, 12.2 | High | Backend complete - BE-007; FE-006 |
-| GAP-002 | Membership administration remains list-only; no detail, role change, suspend/reactivate or removal API. | TDD 6.3, 15.4 | High | Planned - BE-008; membership UI |
+| GAP-001 | Tenant-scoped institution settings API and Institution Admin settings screen are implemented. | TDD 5.4, 12.2 | High | Complete - BE-007 + FE-006 |
+| GAP-002 | Tenant-scoped membership detail, role change, suspend/reactivate APIs are implemented; membership UI remains. | TDD 6.3, 12.2, 15.4 | High | Backend complete - BE-008; FE-007 |
 | GAP-003 | In-app notifications and booking email delivery are implemented; the notification workspace remains planned. | TDD 10, 12.2 | High | Backend complete - BE-009/010; FE ticket |
 | GAP-004 | SMTP configuration and notification retry are implemented; invitation attempts are persisted and surfaced, with token-rotating resend. | TDD 10.4, 17.2 | High (deployment) | Implemented - BE-010 + Phase 1 |
 | GAP-005 | Four read-only analytics endpoints are implemented; utilisation percentage is deferred until opening-hour calendars exist (D-14). | TDD 11, 12.2, D-14 | Medium | Backend complete - BE-011; FE ticket |
 | GAP-006 | Non-enumerating password reset with single-use time-limited tokens is implemented; frontend screens remain planned. | TDD 6.4, D-17 | High (release) | Implemented - BE-012; FE ticket |
 | GAP-007 | Scoped login/reset throttling backed by the shared database cache is implemented; cache provisioning remains a deployment step. | TDD 15.1 | Medium | Implemented - BE-012 |
-| GAP-008 | Generic membership/resource/institution audit events are not implemented; booking, maintenance and invitation events remain domain-specific. | TDD 7.2, 15.4 | Medium | Planned - BE-008 |
+| GAP-008 | Immutable membership and institution-settings audit events are implemented; resource audit events remain future work. | TDD 7.2, 12.2, 15.4 | Medium | Backend partial - BE-008; resource audit deferred |
 | GAP-009 | Resource discovery has no availability interval filter; callers can use the separate booking availability endpoint. | TDD 8.2 | Low | Planned - BE-013; discovery UI |
 | GAP-010 | Public database health endpoint is implemented at `GET /health/`. | TDD 17.3 | Low | Implemented - BE-014 |
 | GAP-011 | Production configuration now validates required secrets, hosts, PostgreSQL, HTTPS origins, mail backend and security settings; deploy verification remains a release gate. | TDD 15.1, 17.2 | Medium (deployment) | Implemented - BE-014 |
@@ -610,6 +607,9 @@ Implementation Summary:
 - Reconciled the TDD, ADR, STATUS and backend ticket statuses; corrected the booking payload example to use `resource_id`.
 
 Tests Executed:
+- BE-008 institution regression suite (existing institution tests, BE-007 and
+  BE-008): 64 passed; `makemigrations --check --dry-run`, `manage.py check` and
+  `git diff --check` passed.
 - Frontend `npx vitest run`: 19 passed (`client.test.js` 2, `campusTime.test.js` 4, `BookingWorkspace.test.jsx` 6, `MaintenanceWorkspace.test.jsx` 7).
 - Frontend `npm run lint`: passed.
 - Frontend `npm run build`: passed (92 modules transformed).
@@ -621,11 +621,10 @@ Tests Executed:
 Immediate Next Task:
 1. Push commit `14442a2` after configuring working GitHub SSH access.
 2. Complete Phase 1 full-suite, production-check and migration verification when approved.
-3. Begin backend BE-007 institution settings and BE-008 membership administration/audit work in dependency order.
-4. Frontend can proceed in parallel using the isolated handoff tickets; block only the institution-settings and membership screens until their respective APIs are available.
-5. Implement BE-013 availability-aware resource discovery.
-6. Connect reviewer booking, notification, analytics and password-reset frontend tickets to existing backend APIs.
-7. Run staging end-to-end and production release validation, including cache-table provisioning and backup/restore verification.
+3. Complete FE-007 membership administration against the BE-008 API.
+4. Implement BE-013 availability-aware resource discovery.
+5. Connect reviewer booking, notification, analytics and password-reset frontend tickets to existing backend APIs.
+6. Run staging end-to-end and production release validation, including cache-table provisioning and backup/restore verification.
 
 ---
 
@@ -637,6 +636,9 @@ Important Context:
   do not prove the PostgreSQL exclusion constraint.
 
 Recent Changes:
+- Implemented BE-008 membership detail, role changes, suspend/reactivate and
+  tenant-scoped immutable audit events for membership and institution settings;
+  added migration 0008 and 17 focused API tests.
 - MVP Phase 1 changes: BE-014 production hardening and public health endpoint;
   persistent invitation email delivery status and safe resend; reconciled
   implementation documents and release sequence.

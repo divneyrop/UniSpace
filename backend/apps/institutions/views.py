@@ -1,9 +1,10 @@
 from django_filters.rest_framework import DjangoFilterBackend
 from django.db.models import OuterRef, Subquery
+from django.db import transaction
 from rest_framework import generics, mixins
 from rest_framework.filters import OrderingFilter, SearchFilter
 from rest_framework.permissions import AllowAny, BasePermission, IsAuthenticated
-from rest_framework.exceptions import NotFound, PermissionDenied
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -15,7 +16,10 @@ from .invitations import (
     resend_invitation,
     revoke_invitation,
 )
+from .audit import record_audit_event
+from .membership_admin import change_membership_role, change_membership_status
 from .models import (
+    AuditEvent,
     Building,
     Campus,
     Institution,
@@ -30,6 +34,7 @@ from .permissions import (
     CanManageCampuses,
     CanManageCampusResources,
     CanManageInstitutionCatalog,
+    CanManageMemberships,
     get_active_membership,
 )
 from .serializers import (
@@ -41,6 +46,8 @@ from .serializers import (
     InstitutionInvitationTokenSerializer,
     InstitutionSettingsSerializer,
     InstitutionMembershipSummarySerializer,
+    InstitutionMembershipRoleUpdateSerializer,
+    AuditEventSerializer,
 )
 
 
@@ -78,7 +85,26 @@ class InstitutionSettingsView(
         return self.retrieve(request, *args, **kwargs)
 
     def patch(self, request, *args, **kwargs):
-        return self.partial_update(request, *args, **kwargs)
+        with transaction.atomic():
+            instance = self.get_object()
+            serializer = self.get_serializer(instance, data=request.data, partial=True)
+            serializer.is_valid(raise_exception=True)
+            changed_fields = [
+                field
+                for field, value in serializer.validated_data.items()
+                if getattr(instance, field) != value
+            ]
+            if changed_fields:
+                serializer.save()
+                record_audit_event(
+                    actor_user=request.user,
+                    institution=instance,
+                    action='institution.settings_updated',
+                    object_type='institution',
+                    object_id=instance.pk,
+                    metadata={'institution_id': str(instance.pk)},
+                )
+            return Response(serializer.data)
 
 
 class CampusDetailView(
@@ -187,11 +213,90 @@ class InstitutionMembershipListView(
         'institution',
     ).prefetch_related('campus_assignments__campus')
     serializer_class = InstitutionMembershipSummarySerializer
-    permission_classes = [IsAuthenticated, CanManageCampusAssignments]
+    permission_classes = [IsAuthenticated, CanManageMemberships]
     filter_backends = [DjangoFilterBackend, OrderingFilter, SearchFilter]
     filterset_fields = ['role', 'status']
     ordering_fields = ['joined_at', 'user__email']
     search_fields = ['user__email', 'user__first_name', 'user__last_name']
+
+
+class InstitutionMembershipDetailView(
+    mixins.RetrieveModelMixin,
+    generics.GenericAPIView,
+):
+    queryset = InstitutionMembership.objects.select_related(
+        'user',
+        'institution',
+    ).prefetch_related('campus_assignments__campus')
+    serializer_class = InstitutionMembershipSummarySerializer
+    permission_classes = [IsAuthenticated, CanManageMemberships]
+
+    def get_queryset(self):
+        membership = get_active_membership(self.request)
+        return self.queryset.filter(institution_id=membership.institution_id)
+
+    def get(self, request, *args, **kwargs):
+        return self.retrieve(request, *args, **kwargs)
+
+    def patch(self, request, *args, **kwargs):
+        instance = self.get_object()
+        serializer = InstitutionMembershipRoleUpdateSerializer(
+            instance,
+            data=request.data,
+        )
+        serializer.is_valid(raise_exception=True)
+        actor_membership = get_active_membership(request)
+        updated = change_membership_role(
+            institution_id=actor_membership.institution_id,
+            membership_id=instance.pk,
+            role=serializer.validated_data['role'],
+            actor_user=request.user,
+        )
+        return Response(InstitutionMembershipSummarySerializer(updated).data)
+
+
+class InstitutionMembershipStatusActionView(APIView):
+    permission_classes = [IsAuthenticated, CanManageMemberships]
+    target_status = None
+
+    def post(self, request, pk):
+        if request.data:
+            raise ValidationError('Membership status actions do not accept request fields.')
+        actor_membership = get_active_membership(request)
+        membership = change_membership_status(
+            institution_id=actor_membership.institution_id,
+            membership_id=pk,
+            status=self.target_status,
+            actor_user=request.user,
+        )
+        return Response(InstitutionMembershipSummarySerializer(membership).data)
+
+
+class InstitutionMembershipSuspendView(InstitutionMembershipStatusActionView):
+    target_status = InstitutionMembership.Status.SUSPENDED
+
+
+class InstitutionMembershipReactivateView(InstitutionMembershipStatusActionView):
+    target_status = InstitutionMembership.Status.ACTIVE
+
+
+class AuditEventListView(generics.ListAPIView):
+    serializer_class = AuditEventSerializer
+    permission_classes = [IsAuthenticated, CanManageMemberships]
+    filter_backends = [DjangoFilterBackend, OrderingFilter]
+    filterset_fields = ['action', 'object_type', 'object_id']
+    ordering_fields = ['created_at']
+    ordering = ['-created_at']
+
+    def get_queryset(self):
+        membership = get_active_membership(self.request)
+        return AuditEvent.objects.filter(
+            institution_id=membership.institution_id,
+        ).select_related('actor_user')
+
+
+class AuditEventDetailReadOnlyView(generics.GenericAPIView):
+    permission_classes = [IsAuthenticated, CanManageMemberships]
 
 
 def _invitation_queryset_for_request(request):

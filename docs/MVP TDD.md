@@ -530,6 +530,14 @@ All requester cancellations are limited to before the booking start and
 require a reason. Institution Admins may also cancel within their
 institution; Campus Managers may also cancel within assigned campuses.
 
+Membership detail, role and status administration is restricted to active
+Institution Admin membership in the selected institution. The last active
+Institution Admin cannot be demoted or suspended, and an administrator cannot
+change their own role or suspend their own membership. Invited memberships must
+be accepted before status actions; suspending an active membership denies its
+next tenant request. Changing a Campus Manager to another role removes their
+campus assignments in the same transaction.
+
 ### 6.4 Authentication
 
 MVP scope includes JWT authentication using Django REST Framework and
@@ -938,23 +946,15 @@ Index on `(status, created_at)` serves the retry command.
 
 #### AuditEvent
 
-**Recommended security and accountability entity.** Record important
-actions such as role changes, resource changes, booking
-approvals/rejections, and maintenance scheduling.
-
-Suggested fields:
-
--   `id`
--   `actor_user_id` --- nullable for system actions.
--   `institution_id` --- nullable for platform events.
--   `action`
--   `object_type`
--   `object_id`
--   `metadata` --- carefully controlled JSON data.
--   `created_at`
-
-Do not log passwords, access tokens, secrets, or unnecessary personal
-data.
+The implemented append-only `AuditEvent` model records membership role and
+status changes and institution settings updates. It stores a UUID id, nullable
+actor user (`SET_NULL`), nullable institution (`PROTECT`), action, object type,
+UUID object id, controlled JSON metadata and creation time. Indexes support
+institution history and object lookup. Model updates and deletes are refused;
+the Django admin and API expose no write controls. `GET /audit-events/` is
+Institution Admin only and returns only the active institution's events.
+Metadata excludes credentials, tokens and unrelated personal data. Resource,
+booking and maintenance audit events remain future work.
 
 ### 7.3 Data integrity and deletion
 
@@ -1563,8 +1563,15 @@ serializers and tests.
   Current user/context                `GET /users/me/`, `GET /memberships/`,
                                       `POST /active-institution/` (if active context is explicit)
 
-  Institutions                        `GET /institutions/`, `POST /institutions/`,
-                                      `GET /institutions/{id}/`, `PATCH /institutions/{id}/`
+  Institutions                        `GET /institutions/{id}/`,
+                                      `PATCH /institutions/{id}/`
+
+  Memberships                         `GET /memberships/`, `GET /memberships/{id}/`,
+                                      `PATCH /memberships/{id}/`,
+                                      `POST /memberships/{id}/suspend/`,
+                                      `POST /memberships/{id}/reactivate/`
+
+  Audit events                        `GET /audit-events/?action=&object_type=&object_id=`
 
   Campuses                            `GET /campuses/`, `POST /campuses/`, `GET /campuses/{id}/`,
                                       `PATCH /campuses/{id}/`
@@ -1625,12 +1632,14 @@ maintenance overlaps the requested interval.
 
 Implemented in the repository: authentication, current-user context, institution
 settings (`GET/PATCH /institutions/{id}/`), campuses,
-buildings, campus assignments, memberships (list only), invitations, resources,
+buildings, campus assignments, membership administration (list, detail, role
+change, suspend/reactivate), immutable membership and institution-settings audit
+events, invitations, resources,
 resource types, resource features, bookings, booking review, booking
 amendments, availability, maintenance, notifications (including the unread
 count), analytics reporting, non-enumerating password reset and scoped
-login/reset throttling. Not yet implemented: membership administration beyond
-the read-only list. The ordered backend gap register with frontend dependencies
+login/reset throttling. The membership administration screen remains in FE-007.
+The ordered backend gap register with frontend dependencies
 lives in `STATUS.md` section 8.1.
 
 ### 12.3 HTTP status guidance
@@ -2223,8 +2232,8 @@ end-to-end workflows here:
 
 -   Implemented: authentication, role-aware navigation, resource and
     maintenance workflows, invitation acceptance/management, requester booking.
--   Remaining: institution settings and membership administration screens
-    (dependent on BE-007/008), reviewer booking, notifications, analytics and
+-   Remaining: membership administration (FE-007, dependent on BE-008),
+    reviewer booking, notifications, analytics and
     password-reset screens; availability-aware resource discovery (BE-013).
 -   Complete responsive/accessibility review and end-to-end workflow tests.
 -   Complete staging deployment, production configuration verification,
