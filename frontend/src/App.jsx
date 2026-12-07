@@ -6,6 +6,7 @@ import MaintenanceWorkspace from './maintenance/MaintenanceWorkspace.jsx'
 import ResourceBrowser from './resources/ResourceBrowser.jsx'
 import BookingWorkspace from './bookings/BookingWorkspace.jsx'
 import BookingReviewWorkspace from './bookings/BookingReviewWorkspace.jsx'
+import NotificationCenter from './notifications/NotificationCenter.jsx'
 import './App.css'
 
 const navigationByRole = {
@@ -15,20 +16,24 @@ const navigationByRole = {
     { id: 'invitations', label: 'Invitations' },
     { id: 'bookings', label: 'Booking approvals' },
     { id: 'institution', label: 'Institution settings' },
+    { id: 'notifications', label: 'Notifications' },
   ],
   campus_manager: [
     { id: 'resources', label: 'Campus resources' },
     { id: 'maintenance', label: 'Maintenance' },
     { id: 'invitations', label: 'Invitations' },
     { id: 'bookings', label: 'Booking approvals' },
+    { id: 'notifications', label: 'Notifications' },
   ],
   lecturer: [
     { id: 'resources', label: 'Browse resources' },
     { id: 'bookings', label: 'My bookings' },
+    { id: 'notifications', label: 'Notifications' },
   ],
   student: [
     { id: 'resources', label: 'Browse resources' },
     { id: 'bookings', label: 'My bookings' },
+    { id: 'notifications', label: 'Notifications' },
   ],
 }
 
@@ -347,6 +352,8 @@ function Workspace() {
               institutionId={activeInstitutionId}
               role={role}
             />
+          ) : activeView === 'notifications' ? (
+            <NotificationCenter onOpenBookings={() => navigateTo('bookings')} />
           ) : activeView === 'resources' ? (
             <ResourceBrowser institutionId={activeInstitutionId} role={role} />
           ) : activeView === 'maintenance' ? (

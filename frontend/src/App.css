@@ -1571,6 +1571,102 @@
 }
 
 /* --------------------------------------------------------------------------
+   Notifications
+   -------------------------------------------------------------------------- */
+.notification-center-heading,
+.notification-toolbar,
+.notification-item-heading,
+.notification-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.notification-center-heading h1 {
+  margin: 0 0 6px;
+  color: var(--ink);
+  font-family: var(--font-record);
+  font-size: clamp(30px, 4vw, 42px);
+  font-weight: 500;
+  letter-spacing: -0.025em;
+}
+
+.notification-center-heading .content-intro { margin-bottom: 0; }
+
+.notification-unread-count {
+  flex: none;
+  padding: 6px 9px;
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  background: var(--stamp-tint);
+  color: var(--stamp-deep);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.notification-toolbar {
+  justify-content: flex-start;
+  margin: 24px 0 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--sheet);
+}
+
+.notification-toolbar > button { margin-left: auto; }
+
+.notification-filter {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--ink-soft);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.notification-filter select { min-width: 170px; }
+
+.notification-list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--rule);
+}
+
+.notification-item {
+  display: grid;
+  gap: 8px;
+  padding: 16px 18px;
+  border: 1px solid var(--rule);
+  border-top: 0;
+  background: var(--sheet);
+}
+
+.notification-item.is-unread { box-shadow: inset 3px 0 0 var(--stamp); }
+.notification-item-heading { justify-content: flex-start; }
+.notification-type { color: var(--ink); font-size: 12px; font-weight: 700; }
+.notification-unread-mark { color: var(--stamp-deep); font-size: 10px; font-weight: 700; text-transform: uppercase; }
+.notification-message { margin: 0; color: var(--ink-soft); font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
+.notification-time { color: var(--ink-muted); font-size: 11px; }
+.notification-actions { justify-content: flex-start; flex-wrap: wrap; margin-top: 2px; }
+.notification-actions .btn-link { padding-left: 0; }
+
+.notification-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin: 22px 0;
+  color: var(--ink-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* --------------------------------------------------------------------------
    Responsive
    -------------------------------------------------------------------------- */
 @media (max-width: 1040px) {
@@ -1715,6 +1811,29 @@
   .booking-panel-heading {
     align-items: flex-start;
   }
+
+  .notification-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .notification-toolbar > button { margin-left: 0; }
+
+  .notification-filter {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .notification-filter select { width: 100%; }
+
+  .notification-item-heading { align-items: flex-start; }
+}
+
+@media (max-width: 480px) {
+  .notification-center-heading { align-items: flex-start; flex-direction: column; }
+  .notification-center-heading h1 { font-size: 32px; }
+  .notification-item { padding: 14px; }
+  .notification-pagination { gap: 9px; }
 }
 
 @media (max-width: 600px) {

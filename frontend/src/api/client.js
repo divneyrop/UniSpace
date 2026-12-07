@@ -39,7 +39,11 @@ api.interceptors.request.use((config) => {
   if (authTokens?.access) {
     config.headers.Authorization = `Bearer ${authTokens.access}`
   }
-  if (activeInstitutionId && !config.headers.get('X-Institution-ID')) {
+  if (
+    activeInstitutionId &&
+    !config.skipInstitutionContext &&
+    !config.headers.get('X-Institution-ID')
+  ) {
     config.headers['X-Institution-ID'] = activeInstitutionId
   }
   return config

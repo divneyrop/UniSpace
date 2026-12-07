@@ -19,6 +19,19 @@ describe('API tenant context for requester workflows', () => {
     expect(requestConfig.headers.get('X-Institution-ID')).toBe('institution-123')
   })
 
+  it('omits tenant context for user-owned notification requests', async () => {
+    setActiveInstitutionContext('institution-123')
+    let requestConfig
+    await api.get('notifications/', {
+      skipInstitutionContext: true,
+      adapter: async (config) => {
+        requestConfig = config
+        return { data: { results: [] }, status: 200, statusText: 'OK', headers: {}, config }
+      },
+    })
+    expect(requestConfig.headers.get('X-Institution-ID')).toBeUndefined()
+  })
+
   it('preserves unauthorized API responses for the booking workspace', async () => {
     await expect(api.get('bookings/', {
       adapter: async (config) => {
