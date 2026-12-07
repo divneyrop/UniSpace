@@ -1238,6 +1238,145 @@
   gap: 8px;
 }
 
+.booking-review-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  align-items: start;
+  gap: 18px;
+  margin-top: 24px;
+}
+
+.booking-review-panel {
+  min-width: 0;
+  padding: 20px 22px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--sheet);
+}
+
+.booking-review-panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.booking-review-panel-heading h2,
+.booking-review-history h3 {
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--font-record);
+  font-size: 19px;
+  font-weight: 500;
+}
+
+.booking-queue-count {
+  color: var(--ink-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.booking-review-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 11px;
+  margin-bottom: 18px;
+}
+
+.booking-review-filters label,
+.booking-review-reject-form > label {
+  display: grid;
+  gap: 5px;
+  color: var(--ink-soft);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.booking-review-filter-actions,
+.booking-review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+}
+
+.booking-review-filter-actions { align-self: end; }
+
+.booking-review-list,
+.booking-review-events {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--rule);
+}
+
+.booking-review-row {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px 10px;
+  padding: 12px 10px;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.booking-review-row:hover { background: rgba(74, 58, 150, 0.05); }
+.booking-review-row.is-selected { background: var(--stamp-tint); box-shadow: inset 3px 0 0 var(--stamp); }
+.booking-review-row-title { color: var(--ink); font-size: 12.5px; font-weight: 650; }
+.booking-review-row-requester,
+.booking-review-row-context,
+.booking-review-row-time { grid-column: 1 / -1; color: var(--ink-muted); font-size: 11.5px; }
+.booking-review-row-time { font-variant-numeric: tabular-nums; }
+
+.booking-review-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 16px;
+  color: var(--ink-muted);
+  font-size: 11.5px;
+}
+
+.booking-review-detail-empty { padding: 6px 0; }
+.booking-review-detail-empty h2 { margin: 0 0 8px; font-family: var(--font-record); font-size: 20px; font-weight: 500; }
+.booking-review-facts { display: grid; gap: 9px; margin: 14px 0 18px; }
+.booking-review-facts > div { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 10px; font-size: 12px; }
+.booking-review-facts dt { color: var(--ink-muted); font-size: 11px; font-weight: 600; }
+.booking-review-facts dd { display: grid; gap: 3px; margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.booking-review-interval-end { color: var(--ink-muted); }
+.booking-review-reject-form { display: grid; gap: 9px; margin-top: 14px; padding: 14px; border: 1px solid #e2c3bd; border-radius: var(--radius); background: var(--clash-tint); }
+.booking-review-history { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--rule); }
+.booking-review-history h3 { font-size: 17px; }
+.booking-review-events { margin-top: 12px; padding-left: 13px; border: 0; border-left: 1px solid var(--rule); }
+.booking-review-events li { display: grid; gap: 4px; padding: 8px 0 8px 10px; color: var(--ink-muted); font-size: 11.5px; }
+.booking-review-events strong { color: var(--ink); text-transform: capitalize; }
+.booking-review-events time { font-variant-numeric: tabular-nums; }
+.booking-review-events p { margin: 0; color: var(--ink-soft); }
+.booking-review-changes { margin: 2px 0 0; padding-left: 16px; overflow-wrap: anywhere; }
+.booking-review-history-empty { margin: 12px 0 0; color: var(--ink-muted); font-size: 11.5px; }
+.booking-review-amendments { margin-top: 14px; font-size: 11.5px; }
+.booking-review-amendments h4 { font-size: 12px; font-weight: 650; }
+
+@media (max-width: 900px) {
+  .booking-review-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 600px) {
+  .booking-review-panel { padding: 16px; }
+  .booking-review-filters { grid-template-columns: 1fr; }
+  .booking-review-facts > div { grid-template-columns: 92px minmax(0, 1fr); }
+  .booking-review-actions > button { flex: 1 1 100%; min-height: 42px; }
+}
+
 .booking-cancel-form {
   display: grid;
   gap: 10px;

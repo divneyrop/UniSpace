@@ -5,6 +5,7 @@ import InvitationManagementPanel from './invitations/InvitationManagementPanel.j
 import MaintenanceWorkspace from './maintenance/MaintenanceWorkspace.jsx'
 import ResourceBrowser from './resources/ResourceBrowser.jsx'
 import BookingWorkspace from './bookings/BookingWorkspace.jsx'
+import BookingReviewWorkspace from './bookings/BookingReviewWorkspace.jsx'
 import './App.css'
 
 const navigationByRole = {
@@ -339,6 +340,12 @@ function Workspace() {
             <BookingWorkspace
               key={'booking:' + activeInstitutionId + ':' + role}
               institutionId={activeInstitutionId}
+            />
+          ) : activeView === 'bookings' && (role === 'institution_admin' || role === 'campus_manager') ? (
+            <BookingReviewWorkspace
+              key={'booking-review:' + activeInstitutionId + ':' + role}
+              institutionId={activeInstitutionId}
+              role={role}
             />
           ) : activeView === 'resources' ? (
             <ResourceBrowser institutionId={activeInstitutionId} role={role} />
