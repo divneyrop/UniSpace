@@ -305,6 +305,7 @@ class InstitutionInvitationSerializer(serializers.ModelSerializer):
         write_only=True,
     )
     campuses = InvitationCampusSummarySerializer(many=True, read_only=True)
+    email_delivery_status = serializers.SerializerMethodField()
 
     class Meta:
         model = InstitutionInvitation
@@ -319,6 +320,7 @@ class InstitutionInvitationSerializer(serializers.ModelSerializer):
             'expires_at',
             'last_sent_at',
             'resend_count',
+            'email_delivery_status',
             'accepted_at',
             'revoked_at',
             'expired_at',
@@ -331,10 +333,16 @@ class InstitutionInvitationSerializer(serializers.ModelSerializer):
             'expires_at',
             'last_sent_at',
             'resend_count',
+            'email_delivery_status',
             'accepted_at',
             'revoked_at',
             'expired_at',
         ]
+
+    def get_email_delivery_status(self, invitation):
+        if 'email_delivery_status' in invitation.__dict__:
+            return invitation.email_delivery_status
+        return invitation.email_deliveries.values_list('status', flat=True).first()
 
     def validate_email(self, value):
         return value.strip().lower()

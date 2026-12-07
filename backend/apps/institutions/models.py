@@ -375,3 +375,39 @@ class InstitutionInvitationEvent(models.Model):
 
     def __str__(self):
         return f'{self.invitation} - {self.get_event_type_display()}'
+
+
+class InstitutionInvitationEmailDelivery(models.Model):
+    class Status(models.TextChoices):
+        PENDING = 'pending', 'Pending'
+        SENT = 'sent', 'Sent'
+        FAILED = 'failed', 'Failed'
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    invitation = models.ForeignKey(
+        InstitutionInvitation,
+        on_delete=models.PROTECT,
+        related_name='email_deliveries',
+    )
+    recipient = models.EmailField()
+    status = models.CharField(
+        max_length=16,
+        choices=Status.choices,
+        default=Status.PENDING,
+    )
+    attempts = models.PositiveSmallIntegerField(default=0)
+    last_error = models.CharField(max_length=255, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    sent_at = models.DateTimeField(blank=True, null=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+        indexes = [
+            models.Index(
+                fields=['status', 'created_at'],
+                name='inst_inv_email_status_idx',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.recipient} - {self.status}'

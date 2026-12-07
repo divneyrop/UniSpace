@@ -5,7 +5,9 @@ Title: Transactional email delivery and retry
 Gap Reference: GAP-004 (`STATUS.md` section 8.1)
 
 Status:
-Ready for implementation; provider and execution policy pending confirmation.
+Implemented. Provider-agnostic SMTP and post-commit delivery/retry are in place;
+invitation delivery observability was completed in MVP Phase 1. D-16 is
+resolved.
 
 Objective:
 Turn notification records into delivered email through a configurable provider,
@@ -37,6 +39,11 @@ Scope:
 - Move invitation email sending onto the configured backend and schedule it
   after the invitation transaction commits (current behaviour already uses
   `send_mail`; keep the token URL construction unchanged).
+- Persist invitation delivery attempts separately from notification
+  `EmailDelivery`: status, recipient, attempts, safe error class and timestamps
+  only. Never persist the invitation token, URL or body. Invitation retry uses
+  the existing resend operation, which rotates the token and creates a new
+  delivery attempt.
 - Email bodies contain the resource name, campus, campus-local interval and the
   action outcome; no passwords, tokens, review-note free text or other users'
   email addresses.

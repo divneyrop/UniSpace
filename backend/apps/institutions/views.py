@@ -19,6 +19,7 @@ from .models import (
     Building,
     Campus,
     InstitutionInvitation,
+    InstitutionInvitationEmailDelivery,
     InstitutionMembership,
     MembershipCampus,
 )
@@ -202,11 +203,17 @@ def _invitation_queryset_for_request(request):
 
     queryset = queryset.distinct()
     expire_invitations(queryset)
-    return queryset.select_related(
+    queryset = queryset.select_related(
         'institution',
         'invited_by_membership__user',
         'accepted_by',
         'revoked_by',
+    )
+    latest_delivery_status = InstitutionInvitationEmailDelivery.objects.filter(
+        invitation_id=OuterRef('pk'),
+    ).order_by('-created_at', '-id').values('status')[:1]
+    return queryset.annotate(
+        email_delivery_status=Subquery(latest_delivery_status),
     ).prefetch_related('campuses')
 
 

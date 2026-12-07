@@ -1,4 +1,5 @@
 import hashlib
+import logging
 import secrets
 from datetime import timedelta
 from urllib.parse import quote
@@ -20,10 +21,13 @@ from rest_framework.exceptions import (
 from .models import (
     Campus,
     InstitutionInvitation,
+    InstitutionInvitationEmailDelivery,
     InstitutionInvitationEvent,
     InstitutionMembership,
     MembershipCampus,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class InvitationConflict(APIException):
@@ -86,34 +90,70 @@ def expire_invitations(queryset):
             _expire_if_due(invitation, at)
 
 
-def _deliver_invitation_email(invitation_id, token):
-    invitation = InstitutionInvitation.objects.select_related(
-        'institution',
-    ).get(pk=invitation_id)
+def _deliver_invitation_email(delivery_id, token):
+    delivery = InstitutionInvitationEmailDelivery.objects.select_related(
+        'invitation__institution',
+    ).get(pk=delivery_id)
+    if delivery.status != InstitutionInvitationEmailDelivery.Status.PENDING:
+        return delivery
+
+    invitation = delivery.invitation
     invitation_url = (
         f'{settings.FRONTEND_BASE_URL}/#invite={quote(token, safe="")}'
     )
-    sent_count = send_mail(
-        subject=f'Invitation to join {invitation.institution.name} on UniSpace',
-        message=(
-            f'You have been invited to join {invitation.institution.name} '
-            f'as {invitation.get_role_display()}.\n\n'
-            f'Open this link to review and accept the invitation:\n'
-            f'{invitation_url}\n\n'
-            f'This link expires in {settings.INVITATION_EXPIRY_DAYS} days. '
-            'If you were not expecting this invitation, you can ignore this email.'
-        ),
-        from_email=settings.DEFAULT_FROM_EMAIL,
-        recipient_list=[invitation.email],
-        fail_silently=False,
-    )
+    delivery.attempts += 1
+    try:
+        sent_count = send_mail(
+            subject=f'Invitation to join {invitation.institution.name} on UniSpace',
+            message=(
+                f'You have been invited to join {invitation.institution.name} '
+                f'as {invitation.get_role_display()}.\n\n'
+                f'Open this link to review and accept the invitation:\n'
+                f'{invitation_url}\n\n'
+                f'This link expires in {settings.INVITATION_EXPIRY_DAYS} days. '
+                'If you were not expecting this invitation, you can ignore this email.'
+            ),
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[delivery.recipient],
+            fail_silently=False,
+        )
+    except Exception as error:
+        delivery.status = InstitutionInvitationEmailDelivery.Status.FAILED
+        delivery.last_error = error.__class__.__name__
+        delivery.save(update_fields=['status', 'attempts', 'last_error'])
+        logger.warning(
+            'Invitation email delivery %s failed (%s).',
+            delivery.pk,
+            error.__class__.__name__,
+        )
+        return delivery
+
     if sent_count != 1:
-        raise RuntimeError('The invitation email was not accepted by the email backend.')
+        delivery.status = InstitutionInvitationEmailDelivery.Status.FAILED
+        delivery.last_error = 'Email backend did not accept the message.'
+        delivery.save(update_fields=['status', 'attempts', 'last_error'])
+        logger.warning(
+            'Invitation email delivery %s was not accepted by the email backend.',
+            delivery.pk,
+        )
+        return delivery
+
+    delivery.status = InstitutionInvitationEmailDelivery.Status.SENT
+    delivery.last_error = ''
+    delivery.sent_at = timezone.now()
+    delivery.save(
+        update_fields=['status', 'attempts', 'last_error', 'sent_at'],
+    )
+    return delivery
 
 
 def _queue_invitation_email(invitation, token):
+    delivery = InstitutionInvitationEmailDelivery.objects.create(
+        invitation=invitation,
+        recipient=invitation.email,
+    )
     transaction.on_commit(
-        lambda: _deliver_invitation_email(invitation.pk, token)
+        lambda: _deliver_invitation_email(delivery.pk, token)
     )
 
 

@@ -2,6 +2,7 @@ import io
 import re
 from contextlib import redirect_stdout
 from datetime import datetime, timedelta, timezone as datetime_timezone
+from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.core import mail
@@ -21,6 +22,7 @@ from .models import (
     Campus,
     Institution,
     InstitutionInvitation,
+    InstitutionInvitationEmailDelivery,
     InstitutionInvitationEvent,
     InstitutionMembership,
     MembershipCampus,
@@ -955,6 +957,96 @@ class InstitutionInvitationApiTests(TestCase):
         )
         self.assertIn('To: console.invitee@example.edu', email_output)
         self.assertIn('https://app.example.test/#invite=', email_output)
+        delivery = InstitutionInvitationEmailDelivery.objects.get(
+            invitation__email='console.invitee@example.edu',
+        )
+        self.assertEqual(delivery.status, InstitutionInvitationEmailDelivery.Status.SENT)
+        self.assertEqual(delivery.attempts, 1)
+        self.assertIsNotNone(delivery.sent_at)
+
+    def test_delivery_failure_is_visible_without_failing_invitation_creation(self):
+        self.client.force_authenticate(self.admin)
+        token_like_error = 'provider echoed token-like-value'
+        with mock.patch(
+            'apps.institutions.invitations.send_mail',
+            side_effect=RuntimeError(token_like_error),
+        ), self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(
+                reverse('invitation-list'),
+                {
+                    'email': 'failed.invitee@example.edu',
+                    'role': InstitutionMembership.Role.STUDENT,
+                },
+                format='json',
+                **self.headers,
+            )
+
+        self.assertEqual(response.status_code, 201, response.data)
+        invitation = InstitutionInvitation.objects.get(
+            email='failed.invitee@example.edu',
+        )
+        delivery = InstitutionInvitationEmailDelivery.objects.get(
+            invitation=invitation,
+        )
+        self.assertEqual(invitation.status, InstitutionInvitation.Status.PENDING)
+        self.assertEqual(delivery.status, InstitutionInvitationEmailDelivery.Status.FAILED)
+        self.assertEqual(delivery.attempts, 1)
+        self.assertEqual(delivery.last_error, 'RuntimeError')
+        self.assertNotIn(token_like_error, delivery.last_error)
+        self.assertFalse(hasattr(delivery, 'body'))
+        self.assertFalse(hasattr(delivery, 'token'))
+
+        listed = self.client.get(reverse('invitation-list'), **self.headers)
+        failed_row = next(
+            row for row in listed.data['results'] if row['id'] == str(invitation.pk)
+        )
+        self.assertEqual(failed_row['email_delivery_status'], 'failed')
+
+    def test_resend_rotates_token_and_creates_a_new_delivery_attempt(self):
+        self.client.force_authenticate(self.admin)
+        with mock.patch(
+            'apps.institutions.invitations.send_mail',
+            side_effect=RuntimeError('temporary mail failure'),
+        ), self.captureOnCommitCallbacks(execute=True):
+            created = self.client.post(
+                reverse('invitation-list'),
+                {
+                    'email': 'resend.invitee@example.edu',
+                    'role': InstitutionMembership.Role.STUDENT,
+                },
+                format='json',
+                **self.headers,
+            )
+
+        self.assertEqual(created.status_code, 201, created.data)
+        invitation = InstitutionInvitation.objects.get(pk=created.data['id'])
+        previous_hash = invitation.token_hash
+
+        with self.captureOnCommitCallbacks(execute=True):
+            resent = self.client.post(
+                reverse('invitation-resend', args=[invitation.pk]),
+                format='json',
+                **self.headers,
+            )
+
+        invitation.refresh_from_db()
+        deliveries = list(
+            InstitutionInvitationEmailDelivery.objects.filter(
+                invitation=invitation,
+            ).order_by('created_at', 'id')
+        )
+        self.assertEqual(resent.status_code, 200, resent.data)
+        self.assertEqual(len(deliveries), 2)
+        self.assertNotEqual(invitation.token_hash, previous_hash)
+        self.assertEqual(deliveries[0].status, InstitutionInvitationEmailDelivery.Status.FAILED)
+        self.assertEqual(deliveries[1].status, InstitutionInvitationEmailDelivery.Status.SENT)
+        listed = self.client.get(reverse('invitation-list'), **self.headers)
+        resent_row = next(
+            row for row in listed.data['results'] if row['id'] == str(invitation.pk)
+        )
+        self.assertEqual(resent_row['email_delivery_status'], 'sent')
+        resent_token = self._token_from_last_email()
+        self.assertNotEqual(invitation.token_hash, resent_token)
 
     def test_new_user_acceptance_creates_active_membership_atomically(self):
         invitation = self._create_invitation(

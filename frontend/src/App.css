@@ -1374,6 +1374,15 @@
   text-transform: capitalize;
 }
 
+.invitation-delivery-failed {
+  color: var(--danger, #8b2f24);
+  font-weight: 700;
+}
+
+.invitation-delivery-status {
+  color: var(--ink-muted);
+}
+
 .invitation-create h2,
 .invitation-list-section h2 {
   margin: 0 0 14px;

@@ -290,14 +290,23 @@ Implemented and supported by repository code:
   tokens and surfaces) and 19 Vitest component tests.
 - Migration structure, SQLite application tests, and 131 PostgreSQL tests.
 
-Not implemented (ordered gap register in `STATUS.md` section 8.1):
+Implemented after the initial BE-005 baseline:
 
-- Institution settings API.
-- Membership administration beyond the read-only list.
-- Notifications and email delivery configuration.
-- Analytics and reporting.
-- Password reset, login throttling, and generic audit events.
-- Health endpoint and complete production settings validation.
+- In-app notifications, provider-agnostic SMTP delivery, persisted notification
+  delivery state and command-driven retry (BE-009/010).
+- Analytics endpoints for approved booking counts/hours, resource use,
+  campus activity and peak periods (BE-011); utilisation percentage remains
+  deferred until opening-hour calendars define its denominator.
+- Non-enumerating password reset and shared database-backed authentication
+  throttling (BE-012).
+- Public database health check and strict production settings validation
+  (BE-014).
+- Invitation email delivery status and safe resend. Delivery records exclude
+  the invitation token, URL and message body; resend rotates the token.
+
+Remaining implementation gaps are tracked with explicit status in
+`STATUS.md` section 8.1. Institution settings, membership administration and
+generic membership/resource/institution audit events remain planned.
 
 ## Open Decisions
 
@@ -307,7 +316,9 @@ domain-service, and shared availability-locking boundaries above. Two
 product/operational decisions are now settled: the first release reports booked
 hours and counts rather than a utilisation percentage until opening-hour
 calendars exist (TDD D-14 deferred), and email uses provider-agnostic SMTP with
-recorded delivery and command-driven retry (TDD D-16).
+recorded delivery and command-driven retry (TDD D-16). Production settings
+require explicit secure configuration; HSTS subdomain and preload remain
+disabled until the production domain is reviewed.
 
 ## References
 

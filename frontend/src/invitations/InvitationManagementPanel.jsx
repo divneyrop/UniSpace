@@ -29,6 +29,28 @@ function getResults(data) {
   return data.results ?? data
 }
 
+function deliveryMessage(status, action) {
+  if (status === 'failed') {
+    return action === 'resend'
+      ? 'Invitation email delivery failed. Check mail configuration before resending.'
+      : 'Invitation created, but email delivery failed. Check mail configuration and resend.'
+  }
+  if (status === 'pending') return 'Invitation created; email delivery is pending.'
+  if (status === 'sent') {
+    return action === 'resend'
+      ? 'Invitation email sent again.'
+      : 'Invitation sent. The account will activate after acceptance.'
+  }
+  return 'Invitation created, but delivery status is unavailable.'
+}
+
+function deliveryStatusLabel(status) {
+  if (status === 'sent') return 'Email sent'
+  if (status === 'pending') return 'Email pending'
+  if (status === 'failed') return 'Email failed — resend to issue a fresh link'
+  return 'Email status unavailable'
+}
+
 export default function InvitationManagementPanel({ institutionId, role }) {
   const [campuses, setCampuses] = useState([])
   const [invitations, setInvitations] = useState([])
@@ -79,14 +101,14 @@ export default function InvitationManagementPanel({ institutionId, role }) {
     const formData = new FormData(form)
 
     try {
-      await api.post('invitations/', {
+      const { data } = await api.post('invitations/', {
         email: formData.get('email'),
         role: inviteRole,
         campus_ids: campusIds,
       })
       form.reset()
       setCampusIds([])
-      setSuccess('Invitation sent. The account will activate after acceptance.')
+      setSuccess(deliveryMessage(data.email_delivery_status, 'create'))
       await loadData()
     } catch (requestError) {
       setError(getErrorMessage(requestError))
@@ -100,8 +122,12 @@ export default function InvitationManagementPanel({ institutionId, role }) {
     setSuccess('')
     setBusyInvitationId(invitation.id)
     try {
-      await api.post(`invitations/${invitation.id}/${action}/`)
-      setSuccess(action === 'resend' ? 'Invitation email resent.' : 'Invitation revoked.')
+      const { data } = await api.post(`invitations/${invitation.id}/${action}/`)
+      setSuccess(
+        action === 'resend'
+          ? deliveryMessage(data.email_delivery_status, action)
+          : 'Invitation revoked.',
+      )
       await loadData()
     } catch (requestError) {
       setError(getErrorMessage(requestError))
@@ -197,6 +223,16 @@ export default function InvitationManagementPanel({ institutionId, role }) {
                   </span>
                   <small>
                     <span className="invitation-status">{invitation.status}</span>
+                    {' · '}
+                    <span
+                      className={
+                        invitation.email_delivery_status === 'failed'
+                          ? 'invitation-delivery-failed'
+                          : 'invitation-delivery-status'
+                      }
+                    >
+                      {deliveryStatusLabel(invitation.email_delivery_status)}
+                    </span>
                     {invitation.campuses.length
                       ? ` · ${invitation.campuses.map((campus) => campus.name).join(', ')}`
                       : ''}
