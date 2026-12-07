@@ -590,7 +590,8 @@ Ticket ID: MVP Phase 1 - Trustworthy Baseline
 Title: Documentation reconciliation, deployment hardening and invitation delivery reliability
 
 Status:
-Implementation completed and pushed. Full-suite and deployment checks remain
+Implementation committed locally as `14442a2`. Push failed because this
+environment has no accepted SSH key. Full-suite and deployment checks remain
 release gates and were not run in this turn per user instruction.
 
 # 11. LAST COMPLETED TASK
@@ -618,12 +619,13 @@ Tests Executed:
 # 12. NEXT ACTION
 
 Immediate Next Task:
-1. Complete Phase 1 full-suite, production-check and migration verification when approved.
-2. Begin backend BE-007 institution settings and BE-008 membership administration/audit work in dependency order.
-3. Frontend can proceed in parallel using the isolated handoff tickets; block only the institution-settings and membership screens until their respective APIs are available.
-4. Implement BE-013 availability-aware resource discovery.
-5. Connect reviewer booking, notification, analytics and password-reset frontend tickets to existing backend APIs.
-6. Run staging end-to-end and production release validation, including cache-table provisioning and backup/restore verification.
+1. Push commit `14442a2` after configuring working GitHub SSH access.
+2. Complete Phase 1 full-suite, production-check and migration verification when approved.
+3. Begin backend BE-007 institution settings and BE-008 membership administration/audit work in dependency order.
+4. Frontend can proceed in parallel using the isolated handoff tickets; block only the institution-settings and membership screens until their respective APIs are available.
+5. Implement BE-013 availability-aware resource discovery.
+6. Connect reviewer booking, notification, analytics and password-reset frontend tickets to existing backend APIs.
+7. Run staging end-to-end and production release validation, including cache-table provisioning and backup/restore verification.
 
 ---
 
