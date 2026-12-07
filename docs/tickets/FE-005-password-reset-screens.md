@@ -1,7 +1,7 @@
 # UNISPACE-FE-005 — Password-reset screens
 
 Ticket ID: UNISPACE-FE-005  
-Status: Ready for implementation  
+Status: Implemented; frontend regression suite passes (commit `5383c5d`)
 Dependency: BE-012 (password-reset API)
 
 ## Objective

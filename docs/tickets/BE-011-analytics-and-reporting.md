@@ -5,7 +5,7 @@ Title: Booking activity and utilisation reporting
 Gap Reference: GAP-005 (`STATUS.md` section 8.1)
 
 Status:
-Ready for implementation. D-14 resolved for v1: report booked hours and counts
+Implemented and covered by backend regression tests. D-14 resolved for v1: report booked hours and counts
 only, deferring the utilisation percentage until campus opening-hour calendars
 exist.
 

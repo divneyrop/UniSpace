@@ -286,9 +286,11 @@ Implemented and supported by repository code:
 - Shared X-Institution-ID tenant resolution.
 - Institution, campus, building and resource APIs.
 - Resource, invitation, maintenance, and requester booking frontend workflows
-  on Bootstrap 5 with a custom CSS design system (Archivo/Newsreader, shared
-  tokens and surfaces) and 19 Vitest component tests.
-- Migration structure, SQLite application tests, and 131 PostgreSQL tests.
+  plus reviewer booking, notification, analytics, password-reset, institution
+  settings and membership administration workspaces on Bootstrap 5 with the
+  custom CSS design system (Archivo/Newsreader, shared tokens and surfaces).
+- Frontend regression suite: 70 tests across 12 files; lint and production
+  build pass. Backend PostgreSQL regression suite: 229 tests pass.
 
 Implemented after the initial BE-005 baseline:
 
@@ -305,9 +307,12 @@ Implemented after the initial BE-005 baseline:
   the invitation token, URL and message body; resend rotates the token.
 
 Institution settings and immutable membership/institution-settings audit
-events are implemented with tenant scoping. Membership administration APIs are
-implemented; the frontend remains tracked in FE-007. Resource audit events and
-other remaining gaps are tracked in `STATUS.md` section 8.1.
+events are implemented with tenant scoping. The FE-007 membership
+administration workspace is implemented and committed as `f5ac043`. Remaining
+MVP implementation is availability-aware discovery (BE-013); staging
+end-to-end and production-environment verification remain release work.
+Resource audit events are deferred. See `STATUS.md` section 8.1 for the current
+gap register and next steps.
 
 ## Open Decisions
 

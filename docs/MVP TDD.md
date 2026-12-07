@@ -1638,7 +1638,8 @@ events, invitations, resources,
 resource types, resource features, bookings, booking review, booking
 amendments, availability, maintenance, notifications (including the unread
 count), analytics reporting, non-enumerating password reset and scoped
-login/reset throttling. The membership administration screen remains in FE-007.
+login/reset throttling. The membership administration screen (FE-007) is
+implemented and committed as `f5ac043`.
 The ordered backend gap register with frontend dependencies
 lives in `STATUS.md` section 8.1.
 
@@ -2185,21 +2186,21 @@ campus hierarchy and manage discoverable resources.
 
 ### Phase 3 --- Booking engine
 
--   Implement booking model and lifecycle.
--   Implement availability queries.
--   Expose tenant-scoped booking and availability REST APIs over the
-    lifecycle services.
--   Implement the minimal maintenance interval model and conflict checks.
--   Implement transactional approval and rejection operations.
--   Add PostgreSQL exclusion constraint or the selected equivalent.
--   Add concurrent booking tests.
--   Implement booking history and cancellation rules.
--   Implement pending-request edits and the approved-booking amendment
-    workflow.
+-   Implemented: booking model, lifecycle services, tenant-scoped REST APIs,
+    availability queries and PostgreSQL approved-booking exclusion constraint.
+-   Implemented: maintenance intervals and transactional conflict checks using
+    shared Resource-row locking.
+-   Implemented: approval, rejection, cancellation, pending-request edits,
+    approved-booking amendments and immutable booking history.
+-   Implemented and locally verified: requester and reviewer workspaces,
+    campus-local time handling, validation/conflict feedback and API-driven
+    lifecycle actions.
+-   Remaining: integrated staging end-to-end acceptance and release checks.
 
-**Exit criteria:** The system reliably prevents conflicting booking and
-maintenance intervals under concurrent requests, and authorised clients
-can create, review, amend and cancel bookings through the API.
+**Backend and frontend implementation exit criteria:** Met locally. PostgreSQL
+overlap and booking-versus-maintenance concurrency protections have regression
+coverage; authorized requester and reviewer workflows are implemented. Staging
+end-to-end acceptance remains open before release acceptance.
 
 ### Phase 4 --- Maintenance and notifications
 
@@ -2207,8 +2208,8 @@ can create, review, amend and cancel bookings through the API.
     shared availability protection, in-app booking notifications, post-commit
     email delivery, recorded delivery state and command-driven retry.
 -   Implemented: invitation email failure visibility with token-rotating resend.
--   Remaining: notification workspace frontend, staging SMTP verification and
-    operational monitoring.
+-   Implemented: notification center frontend (FE-003).
+-   Remaining: staging SMTP verification and operational monitoring.
 -   Reminders remain out of scope until a reliable scheduler is selected.
 
 **Backend exit criteria:** Met in BE-004/009/010; complete the frontend and
@@ -2220,7 +2221,8 @@ staging checks before treating the end-user workflow as release-ready.
     campus activity and peak-period reports with tenant/campus authorization.
 -   D-14 remains deferred: do not report a utilisation percentage until
     opening-hour/calendar denominators are defined.
--   Remaining: analytics workspace frontend and staging validation.
+-   Implemented: analytics workspace frontend (FE-004).
+-   Remaining: staging validation.
 
 **Backend exit criteria:** Met in BE-011; frontend and staging acceptance
 remain.
@@ -2231,10 +2233,12 @@ Frontend work should progress alongside backend phases, but complete the
 end-to-end workflows here:
 
 -   Implemented: authentication, role-aware navigation, resource and
-    maintenance workflows, invitation acceptance/management, requester booking.
--   Remaining: membership administration (FE-007, dependent on BE-008),
-    reviewer booking, notifications, analytics and
-    password-reset screens; availability-aware resource discovery (BE-013).
+    maintenance workflows, invitation acceptance/management, requester and
+    reviewer booking, notifications, analytics, password-reset screens,
+    institution settings and membership administration (FE-007 committed as
+    `f5ac043`).
+-   Remaining: availability-aware resource discovery (BE-013) and its frontend
+    integration; integrated staging verification.
 -   Complete responsive/accessibility review and end-to-end workflow tests.
 -   Complete staging deployment, production configuration verification,
     security review, backup/restore test and load testing.

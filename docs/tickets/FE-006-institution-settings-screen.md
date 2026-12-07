@@ -1,7 +1,7 @@
 # UNISPACE-FE-006 — Institution settings screen
 
 Ticket ID: UNISPACE-FE-006  
-Status: Blocked — wait for BE-007 API  
+Status: Implemented; frontend regression suite passes (commit `41a2091`)
 Dependency: BE-007 (institution settings API)
 
 ## Objective

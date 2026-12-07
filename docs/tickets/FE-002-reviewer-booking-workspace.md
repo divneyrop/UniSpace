@@ -1,7 +1,7 @@
 # UNISPACE-FE-002 — Reviewer booking workspace
 
 Ticket ID: UNISPACE-FE-002  
-Status: Ready for implementation  
+Status: Implemented; frontend regression suite passes (commit `16c61ee`)
 Dependency: BE-005 (booking and availability REST APIs)
 
 ## Objective

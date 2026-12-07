@@ -5,7 +5,9 @@ Title: In-app booking notifications
 Gap Reference: GAP-003 (`STATUS.md` section 8.1)
 
 Status:
-Ready for implementation; recipient policy pending confirmation.
+Implemented and covered by backend regression tests. The v1 recipient policy is
+the booking requester and scoped reviewer(s), as implemented and documented
+in the notification service/API contracts.
 
 Objective:
 Give requesters and reviewers an in-app record of booking lifecycle changes,

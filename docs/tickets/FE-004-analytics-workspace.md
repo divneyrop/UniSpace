@@ -1,7 +1,7 @@
 # UNISPACE-FE-004 — Analytics workspace
 
 Ticket ID: UNISPACE-FE-004  
-Status: Ready for implementation  
+Status: Implemented; frontend regression suite passes (commit `ca6d902`)
 Dependency: BE-011 (analytics API)
 
 ## Objective

@@ -1,7 +1,7 @@
 # UNISPACE-FE-003 — Notification center
 
 Ticket ID: UNISPACE-FE-003  
-Status: Ready for implementation  
+Status: Implemented; frontend regression suite passes (commit `d5c156c`)
 Dependency: BE-009 (notification API)
 
 ## Objective

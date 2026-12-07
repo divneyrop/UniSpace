@@ -5,7 +5,7 @@ Title: Account recovery and authentication rate limiting
 Gap Reference: GAP-006, GAP-007 (`STATUS.md` section 8.1)
 
 Status:
-Ready for implementation. Confirmed defaults: 60-minute single-use reset token;
+Implemented and covered by backend regression tests. Confirmed defaults: 60-minute single-use reset token;
 DRF scoped throttles backed by Django's database cache so limits are shared
 across worker processes.
 

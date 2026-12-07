@@ -1,7 +1,7 @@
 # UNISPACE-FE-007 — Membership administration screen
 
 Ticket ID: UNISPACE-FE-007  
-Status: Blocked — wait for BE-008 API  
+Status: Implemented; focused and full frontend suites pass (commit `f5ac043`)
 Dependency: BE-008 (membership administration and audit events)
 
 ## Objective
