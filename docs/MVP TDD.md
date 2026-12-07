@@ -1225,7 +1225,11 @@ report approval success.
     effective value is the strictest configured cap.
 
 Campus opening-hour schedules, holiday calendars, recurring bookings,
-and special operating-day rules are deferred from booking v1.
+and special operating-day rules are deferred from booking v1. Recurring
+booking series, occurrence rules and recurrence-specific exceptions are future
+product work; see [`ROADMAP.md`](ROADMAP.md). No recurrence model or API is part
+of this MVP. Interval-based discovery stays within the BE-013 contract; slot
+generation and alternative suggestions require a separately approved API scope.
 
 ### 9.7 Maintenance conflict behaviour
 

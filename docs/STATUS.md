@@ -5,7 +5,7 @@
 > (Reviewer / Technical Mentor).
 
 Last Updated: 2026-12-07
-Updated By: Current-state audit after FE-007 implementation and full regression verification
+Updated By: SEC-001 baseline started; roadmap updated to defer recurring bookings
 Current Branch: dev
 Latest Commit: `f5ac043` (FE-007 membership administration workspace)
 Overall Project Status: In Progress
@@ -45,15 +45,17 @@ Long-term Direction: Multiple institutions.
 
 # 2. CURRENT DEVELOPMENT POSITION
 
-Current Delivery Phase: MVP completion roadmap Phase 6 - Frontend completion and release hardening
+Current Delivery Phase: MVP security baseline (SEC-001), followed by one-off discovery and release verification
 
 Phase Objective:
-Complete the remaining MVP frontend and discovery work, reconcile documentation,
-and verify the integrated workflows in a staging environment.
+Verify tenant and campus authorization in CI, then complete availability-aware
+one-off discovery and integrated staging/release checks. Recurring bookings
+are deferred; see `ROADMAP.md`.
 
-Phase Status: Core backend and frontend workflows are implemented. Full backend
-and frontend regression suites pass locally; staging, production configuration,
-and end-to-end release verification remain open.
+Phase Status: Core one-off backend and frontend workflows are implemented. SEC-001
+has a dedicated six-test baseline, authorization matrix, and PostgreSQL CI
+workflow in progress. Full endpoint/method matrix coverage and staging,
+production configuration, and end-to-end release verification remain open.
 
 Completed:
 - Custom JWT user model and email-normalized authentication.
@@ -107,7 +109,8 @@ Completed:
   were re-checked at 390px with no horizontal overflow.
 
 In Progress:
-- Availability-aware resource discovery (BE-013).
+- SEC-001 endpoint/method authorization matrix and complete cross-tenant CI coverage.
+- Availability-aware one-off resource discovery (BE-013).
 - End-to-end and responsive/accessibility verification in staging.
 
 Not Started:
@@ -386,7 +389,7 @@ Latest Migration Files in Repository:
 - notifications `0002_emaildelivery`
 
 Migration State:
-- All migrations applied by the PostgreSQL test database during the 229-test
+- All migrations applied by the PostgreSQL test database during the 235-test
   regression run. `makemigrations --check --dry-run` reports no model changes.
 - Target deployment databases were not inspected in this audit. Apply all
   migrations through institutions `0008_auditevent` before serving this code.
@@ -438,7 +441,7 @@ Data Migration Risks:
 Last Test Run: 2026-12-07
 
 Backend:
-- Full backend regression: 229 tests passed across all account, institution,
+- Full backend regression: 235 tests passed across all account, institution,
   resource, booking, notification, analytics, health and production-settings
   test modules using explicit labels and `--keepdb` against PostgreSQL.
 - `python manage.py check` and `python manage.py makemigrations --check
@@ -477,7 +480,7 @@ PostgreSQL Verification:
   blocking intervals.
 
 Test Commands:
-- Explicit backend test module run with `--keepdb`: 229 passed.
+- Explicit backend test module run with `--keepdb`: 235 passed.
 - `python manage.py check`: passed.
 - `python manage.py makemigrations --check --dry-run`: no changes detected.
 - `npm test`: 70 passed across 12 files.
@@ -630,7 +633,7 @@ Implementation Summary:
 - Reconciled STATUS, TDD, ADR and ticket states with current implementation and verification results.
 
 Tests Executed:
-- Backend regression suite: 229 passed against PostgreSQL.
+- Backend regression suite: 235 passed against PostgreSQL after adding the six SEC-001 tests.
 - Frontend `npm test`: 70 passed across 12 files.
 - Frontend `npm run lint` and `npm run build`: passed (99 modules transformed).
 - `python manage.py check`, `makemigrations --check --dry-run` and `git diff --check`: passed.
@@ -639,11 +642,11 @@ Tests Executed:
 # 12. NEXT ACTION
 
 Immediate Next Task:
-1. Review and commit the FE-007 membership workspace changes in the working tree.
-2. Implement BE-013 availability-aware resource discovery, then define/complete its frontend ticket against the confirmed API contract.
-3. Run staging end-to-end workflows for requester booking, reviewer lifecycle, amendments, maintenance conflicts, membership administration, notifications and recovery.
-4. Complete responsive and accessibility review; fix any findings.
-5. Validate production settings in configured staging, apply migrations through institutions `0008_auditevent`, provision `unispace_throttle_cache`, and verify email, health, backup/restore and operational monitoring.
+1. Complete SEC-001's resolved-route/method matrix and targeted authorization tests; keep the PostgreSQL workflow green.
+2. Audit existing shared scheduling and resource locking for one-off bookings and maintenance; preserve the present lifecycle behavior.
+3. Implement BE-013 against the current one-off API contract, then build its separate frontend ticket.
+4. Run staging end-to-end workflows for requester booking, reviewer lifecycle, amendments, maintenance conflicts, membership administration, notifications and recovery.
+5. Complete responsive/accessibility and production configuration reviews. Recurring series, occurrence management and recurrence-specific conflict/exception behavior are deferred in `ROADMAP.md`.
 
 ---
 
@@ -655,7 +658,7 @@ Important Context:
   do not prove the PostgreSQL exclusion constraint.
 
 Recent Changes:
-- Current-state audit on 2026-12-07: backend 229 tests and frontend 70 tests pass; lint, build, Django check and migration consistency pass. FE-007 is committed as `f5ac043`.
+- Current-state audit on 2026-12-07: backend 235 tests and frontend 70 tests pass; lint, build, Django check and migration consistency pass. FE-007 is committed as `f5ac043`; SEC-001 suites and CI workflow are in progress.
 - Implemented BE-008 membership detail, role changes, suspend/reactivate and
   tenant-scoped immutable audit events for membership and institution settings;
   added migration 0008 and 17 focused API tests.

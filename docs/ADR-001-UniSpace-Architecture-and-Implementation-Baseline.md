@@ -290,7 +290,7 @@ Implemented and supported by repository code:
   settings and membership administration workspaces on Bootstrap 5 with the
   custom CSS design system (Archivo/Newsreader, shared tokens and surfaces).
 - Frontend regression suite: 70 tests across 12 files; lint and production
-  build pass. Backend PostgreSQL regression suite: 229 tests pass.
+  build pass. Backend PostgreSQL regression suite: 235 tests pass.
 
 Implemented after the initial BE-005 baseline:
 

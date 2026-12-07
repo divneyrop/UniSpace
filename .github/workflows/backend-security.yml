@@ -1,0 +1,60 @@
+name: Backend security regression
+
+on:
+  pull_request:
+  push:
+    branches: [main, dev]
+
+jobs:
+  tenant-security:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: unispace
+          POSTGRES_USER: unispace
+          POSTGRES_PASSWORD: unispace
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U unispace -d unispace"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DJANGO_SECRET_KEY: ci-only-not-a-deployment-secret
+      DJANGO_DEBUG: "false"
+      DATABASE_URL: postgres://unispace:unispace@127.0.0.1:5432/unispace
+      EMAIL_BACKEND: django.core.mail.backends.locmem.EmailBackend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Install backend dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Run tenant and authorization regression suites
+        run: >-
+          python manage.py test
+          apps.accounts.tests apps.accounts.test_password_reset
+          apps.institutions.tests
+          apps.institutions.test_institution_settings_api
+          apps.institutions.test_membership_admin_api
+          apps.institutions.test_tenant_isolation
+          apps.institutions.test_campus_authorization
+          apps.institutions.test_campus_authorization
+          apps.resources.tests
+          apps.bookings.tests apps.bookings.test_services
+          apps.bookings.test_booking_api apps.bookings.test_maintenance
+          apps.bookings.test_maintenance_api
+          apps.notifications.tests apps.notifications.test_notifications
+          apps.notifications.test_email_delivery
+          apps.analytics.tests apps.analytics.test_analytics_api
+          apps.analytics.test_metric_definitions
+          config.test_health config.test_production_settings
