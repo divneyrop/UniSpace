@@ -1667,6 +1667,79 @@
 }
 
 /* --------------------------------------------------------------------------
+   Analytics
+   -------------------------------------------------------------------------- */
+.analytics-filters,
+.analytics-report-section {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--sheet);
+}
+
+.analytics-filters {
+  display: grid;
+  gap: 14px;
+  margin: 24px 0;
+  padding: 18px;
+}
+
+.analytics-filter-heading {
+  margin: 0;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 650;
+}
+
+.analytics-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.analytics-filter-grid label {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  color: var(--ink-soft);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.analytics-filter-grid label > span { color: var(--ink-muted); font-size: 10px; font-weight: 400; }
+.analytics-filter-actions { display: flex; flex-wrap: wrap; gap: 9px; }
+
+.analytics-report-section { min-width: 0; padding: 20px; }
+.analytics-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 15px; }
+.analytics-section-heading h2 { margin: 0; color: var(--ink); font-family: var(--font-record); font-size: 19px; font-weight: 500; }
+.analytics-section-heading > span,
+.analytics-window { margin: 0; color: var(--ink-muted); font-size: 10.5px; }
+.analytics-window { max-width: 360px; text-align: right; line-height: 1.5; }
+
+.analytics-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+}
+
+.analytics-metric { display: grid; gap: 7px; min-width: 0; padding: 15px; border-right: 1px solid var(--rule); }
+.analytics-metric:last-child { border-right: 0; }
+.analytics-metric > span { color: var(--ink-muted); font-size: 10.5px; font-weight: 600; }
+.analytics-metric > strong { color: var(--ink); font-family: var(--font-record); font-size: clamp(20px, 2.6vw, 28px); font-weight: 500; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.analytics-deferred-note { margin: 12px 0 0; padding-left: 10px; border-left: 2px solid var(--rule-strong); color: var(--ink-muted); font-size: 11.5px; line-height: 1.5; }
+
+.analytics-report-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 16px; }
+.analytics-peak-section { grid-column: 1 / -1; }
+.analytics-table { margin: 0; color: var(--ink-soft); font-size: 11.5px; vertical-align: middle; }
+.analytics-table thead th { border-bottom-color: var(--rule-strong); color: var(--ink-muted); font-size: 10px; font-weight: 700; white-space: nowrap; }
+.analytics-table tbody th { color: var(--ink); font-weight: 600; }
+.analytics-table > :not(caption) > * > * { padding: 9px 8px; border-bottom-color: var(--rule); }
+.analytics-empty { margin: 0; }
+.analytics-peak-callout { margin: 0 0 14px; padding: 12px 14px; border-left: 3px solid var(--stamp); background: var(--stamp-tint); color: var(--ink-soft); font-size: 12px; }
+.analytics-peak-callout strong { color: var(--stamp-deep); }
+
+/* --------------------------------------------------------------------------
    Responsive
    -------------------------------------------------------------------------- */
 @media (max-width: 1040px) {
@@ -1787,6 +1860,7 @@
 
   .resource-filters,
   .maintenance-filters,
+  .analytics-filter-grid,
   .resource-grid,
   .management-grid,
   .assignment-form,
@@ -1827,6 +1901,14 @@
   .notification-filter select { width: 100%; }
 
   .notification-item-heading { align-items: flex-start; }
+
+  .analytics-report-grid { grid-template-columns: 1fr; }
+  .analytics-peak-section { grid-column: auto; }
+  .analytics-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .analytics-metric:nth-child(2) { border-right: 0; }
+  .analytics-metric:nth-child(-n + 2) { border-bottom: 1px solid var(--rule); }
+  .analytics-window { text-align: left; }
+  .analytics-section-heading { align-items: flex-start; flex-direction: column; }
 }
 
 @media (max-width: 480px) {
