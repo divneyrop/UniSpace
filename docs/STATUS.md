@@ -5,9 +5,9 @@
 > (Reviewer / Technical Mentor).
 
 Last Updated: 2026-12-07
-Updated By: SEC-001 baseline started; roadmap updated to defer recurring bookings
+Updated By: BE-013 availability discovery and local v1 onboarding guide verified
 Current Branch: dev
-Latest Commit: `f5ac043` (FE-007 membership administration workspace)
+Latest Commit: local availability discovery and onboarding milestone (see branch history)
 Overall Project Status: In Progress
 
 ---
@@ -48,14 +48,15 @@ Long-term Direction: Multiple institutions.
 Current Delivery Phase: MVP security baseline (SEC-001), followed by one-off discovery and release verification
 
 Phase Objective:
-Verify tenant and campus authorization in CI, then complete availability-aware
-one-off discovery and integrated staging/release checks. Recurring bookings
+The one-institution local v1 journey is implemented and verified. Remaining
+work covers SEC-001 CI coverage and staging/release checks. Recurring bookings
 are deferred; see `ROADMAP.md`.
 
-Phase Status: Core one-off backend and frontend workflows are implemented. SEC-001
-has a dedicated six-test baseline, authorization matrix, and PostgreSQL CI
-workflow in progress. Full endpoint/method matrix coverage and staging,
-production configuration, and end-to-end release verification remain open.
+Phase Status: Core one-off backend and frontend workflows, local institution
+onboarding, and availability-aware discovery are implemented. SEC-001 has a
+dedicated baseline and PostgreSQL CI workflow in progress. Full endpoint/method
+matrix coverage and staging, production configuration, and end-to-end release
+verification remain open.
 
 Completed:
 - Custom JWT user model and email-normalized authentication.
@@ -90,6 +91,12 @@ Completed:
   navigation shell, and invitation UI.
 - React resource discovery, resource management, invitation management and
   invitation acceptance UI.
+- Availability-aware resource discovery API and campus-timezone filter UI;
+  discovery excludes overlapping approved bookings and blocking maintenance,
+  and booking lifecycle actions recheck conflicts transactionally.
+- `docs/LOCAL_V1.md` documents local PostgreSQL, Django/Vite startup, first
+  institution setup, invitation onboarding, and local versus deployment
+  integrations.
 - React maintenance workspace (`BE-006`) with campus-timezone-aware input and
   display, filtering, detail event history, explicit lifecycle actions, conflict
   handling (`maintenance_booking_conflict`, `campus_timezone_not_configured`),
@@ -110,7 +117,6 @@ Completed:
 
 In Progress:
 - SEC-001 endpoint/method authorization matrix and complete cross-tenant CI coverage.
-- Availability-aware one-off resource discovery (BE-013).
 - End-to-end and responsive/accessibility verification in staging.
 
 Not Started:
@@ -570,7 +576,7 @@ Drafted implementation tickets (all under `docs/tickets/`):
 | GAP-006 | Non-enumerating password reset with single-use time-limited tokens and FE-005 screens are implemented. | TDD 6.4, D-17 | High (release) | Implemented - BE-012 + FE-005; release security validation remains |
 | GAP-007 | Scoped login/reset throttling backed by the shared database cache is implemented; cache provisioning remains a deployment step. | TDD 15.1 | Medium | Implemented - BE-012 |
 | GAP-008 | Immutable membership and institution-settings audit events are implemented; resource audit events remain future work. | TDD 7.2, 12.2, 15.4 | Medium | Implemented for MVP - BE-008; resource audit deferred |
-| GAP-009 | Resource discovery has no availability interval filter; callers can use the separate booking availability endpoint. | TDD 8.2 | Low | Planned - BE-013; discovery UI |
+| GAP-009 | Resource discovery accepts timezone-aware `available_from` and `available_to` intervals and excludes overlapping approved bookings and blocking maintenance; the frontend converts campus-local inputs. | TDD 8.2 | Low | Implemented locally - BE-013; staging verification remains |
 | GAP-010 | Public database health endpoint is implemented at `GET /health/`. | TDD 17.3 | Low | Implemented - BE-014 |
 | GAP-011 | Production configuration now validates required secrets, hosts, PostgreSQL, HTTPS origins, mail backend and security settings; deploy verification remains a release gate. | TDD 15.1, 17.2 | Medium (deployment) | Implemented - BE-014 |
 
@@ -609,12 +615,11 @@ in the approved ticket.
 
 # 10. CURRENT TASK
 
-Ticket ID: Current-state audit / release readiness
-Title: Reconcile implementation docs and define next delivery sequence
+Ticket ID: BE-013 / local v1 setup
+Title: Availability-aware discovery and local institution onboarding
 
 Status:
-Audit complete. FE-007 is committed as `f5ac043`. Backend and frontend regression, lint,
-build, migration consistency and Django system checks passed. Staging E2E and
+Implemented and verified locally. Staging end-to-end, accessibility, and
 production-environment validation remain release gates.
 
 # 11. LAST COMPLETED TASK
@@ -633,20 +638,27 @@ Implementation Summary:
 - Reconciled STATUS, TDD, ADR and ticket states with current implementation and verification results.
 
 Tests Executed:
-- Backend regression suite: 235 passed against PostgreSQL after adding the six SEC-001 tests.
-- Frontend `npm test`: 70 passed across 12 files.
+- Backend regression suite: 238 passed against PostgreSQL; focused resource
+  suite: 18 passed, including availability query-count coverage.
+- Frontend `npm test`: 72 passed across 13 files.
 - Frontend `npm run lint` and `npm run build`: passed (99 modules transformed).
-- `python manage.py check`, `makemigrations --check --dry-run` and `git diff --check`: passed.
+- `python manage.py check`, `makemigrations --check --dry-run`, and
+  `git diff --check`: passed.
+- Local frontend and API both returned HTTP 200; `/health/` reported the
+  database ready.
 - Production `check --deploy` is environment-gated and was not completed because local production environment values, including explicit `DJANGO_DEBUG=false`, are not configured.
 
 # 12. NEXT ACTION
 
 Immediate Next Task:
-1. Complete SEC-001's resolved-route/method matrix and targeted authorization tests; keep the PostgreSQL workflow green.
-2. Audit existing shared scheduling and resource locking for one-off bookings and maintenance; preserve the present lifecycle behavior.
-3. Implement BE-013 against the current one-off API contract, then build its separate frontend ticket.
-4. Run staging end-to-end workflows for requester booking, reviewer lifecycle, amendments, maintenance conflicts, membership administration, notifications and recovery.
-5. Complete responsive/accessibility and production configuration reviews. Recurring series, occurrence management and recurrence-specific conflict/exception behavior are deferred in `ROADMAP.md`.
+1. Complete SEC-001's resolved-route/method matrix and targeted authorization
+   tests; keep the PostgreSQL workflow green.
+2. Run staging end-to-end workflows for requester booking, reviewer lifecycle,
+   amendments, maintenance conflicts, membership administration, notifications
+   and recovery.
+3. Complete responsive/accessibility and production configuration reviews.
+   Recurring series, occurrence management and recurrence-specific conflict/
+   exception behavior are deferred in `ROADMAP.md`.
 
 ---
 
@@ -658,7 +670,9 @@ Important Context:
   do not prove the PostgreSQL exclusion constraint.
 
 Recent Changes:
-- Current-state audit on 2026-12-07: backend 235 tests and frontend 70 tests pass; lint, build, Django check and migration consistency pass. FE-007 is committed as `f5ac043`; SEC-001 suites and CI workflow are in progress.
+- Local v1 milestone: availability-aware discovery, campus-timezone filters,
+  PostgreSQL local setup and first-institution onboarding guide; full backend
+  and frontend checks pass. SEC-001 CI and staging/release verification remain.
 - Implemented BE-008 membership detail, role changes, suspend/reactivate and
   tenant-scoped immutable audit events for membership and institution settings;
   added migration 0008 and 17 focused API tests.

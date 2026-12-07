@@ -1,9 +1,15 @@
+from datetime import timedelta
+
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import connection
 from django.test import TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
 from django.urls import reverse
 from rest_framework.test import APIClient
 
+from apps.bookings.models import Booking, MaintenanceRecord
 from apps.institutions.models import (
     Building,
     Campus,
@@ -52,7 +58,7 @@ class ResourceApiTests(TestCase):
             role=InstitutionMembership.Role.INSTITUTION_ADMIN,
             status=InstitutionMembership.Status.ACTIVE,
         )
-        InstitutionMembership.objects.create(
+        self.student_membership = InstitutionMembership.objects.create(
             user=self.student,
             institution=self.first_institution,
             role=InstitutionMembership.Role.STUDENT,
@@ -137,6 +143,10 @@ class ResourceApiTests(TestCase):
 
         response = self.client.get(
             reverse('resource-list'),
+            {
+                'available_from': (timezone.now() + timedelta(days=2)).isoformat(),
+                'available_to': (timezone.now() + timedelta(days=2, hours=1)).isoformat(),
+            },
             **self.institution_header(),
         )
 
@@ -425,3 +435,180 @@ class ResourceApiTests(TestCase):
         self.assertEqual(first_feature.status_code, 201)
         self.assertEqual(dup_feature.status_code, 400)
         self.assertIn('name', dup_feature.data)
+
+
+    def test_availability_filter_excludes_approved_conflicts_and_keeps_adjacent_windows(self):
+        self.client.force_authenticate(self.student)
+        available_resource = Resource.objects.create(
+            building=self.assigned_building,
+            resource_type=self.global_type,
+            name='Room 303',
+        )
+        start_at = (timezone.now() + timedelta(days=2)).replace(microsecond=0)
+        end_at = start_at + timedelta(hours=1)
+        Booking.objects.create(
+            resource=self.unassigned_resource,
+            requester_membership=self.student_membership,
+            start_at=start_at,
+            end_at=end_at,
+            purpose='Existing approved booking',
+            status=Booking.Status.APPROVED,
+        )
+        params = {
+            'available_from': start_at.isoformat(),
+            'available_to': end_at.isoformat(),
+        }
+
+        overlapping = self.client.get(
+            reverse('resource-list'), params, **self.institution_header(),
+        )
+        adjacent = self.client.get(
+            reverse('resource-list'),
+            {
+                'available_from': end_at.isoformat(),
+                'available_to': (end_at + timedelta(hours=1)).isoformat(),
+            },
+            **self.institution_header(),
+        )
+
+        self.assertEqual(overlapping.status_code, 200)
+        self.assertEqual(
+            {item['id'] for item in overlapping.data['results']},
+            {str(self.assigned_resource.id), str(available_resource.id)},
+        )
+        self.assertEqual(adjacent.status_code, 200)
+        self.assertIn(
+            str(self.unassigned_resource.id),
+            {item['id'] for item in adjacent.data['results']},
+        )
+
+    def test_availability_filter_ignores_pending_bookings_and_rejects_invalid_windows(self):
+        self.client.force_authenticate(self.student)
+        start_at = (timezone.now() + timedelta(days=2)).replace(microsecond=0)
+        end_at = start_at + timedelta(hours=1)
+        Booking.objects.create(
+            resource=self.assigned_resource,
+            requester_membership=self.student_membership,
+            start_at=start_at,
+            end_at=end_at,
+            purpose='Pending request',
+            status=Booking.Status.PENDING,
+        )
+        valid_interval = {
+            'available_from': start_at.isoformat(),
+            'available_to': end_at.isoformat(),
+        }
+
+        pending = self.client.get(
+            reverse('resource-list'), valid_interval, **self.institution_header(),
+        )
+        incomplete = self.client.get(
+            reverse('resource-list'),
+            {'available_from': start_at.isoformat()},
+            **self.institution_header(),
+        )
+        naive = self.client.get(
+            reverse('resource-list'),
+            {
+                'available_from': start_at.replace(tzinfo=None).isoformat(),
+                'available_to': end_at.replace(tzinfo=None).isoformat(),
+            },
+            **self.institution_header(),
+        )
+        reversed_interval = self.client.get(
+            reverse('resource-list'),
+            {
+                'available_from': end_at.isoformat(),
+                'available_to': start_at.isoformat(),
+            },
+            **self.institution_header(),
+        )
+        zero_length = self.client.get(
+            reverse('resource-list'),
+            {
+                'available_from': start_at.isoformat(),
+                'available_to': start_at.isoformat(),
+            },
+            **self.institution_header(),
+        )
+        too_long = self.client.get(
+            reverse('resource-list'),
+            {
+                'available_from': start_at.isoformat(),
+                'available_to': (start_at + timedelta(days=8)).isoformat(),
+            },
+            **self.institution_header(),
+        )
+
+        self.assertEqual(pending.status_code, 200)
+        self.assertIn(
+            str(self.assigned_resource.id),
+            {item['id'] for item in pending.data['results']},
+        )
+        self.assertEqual(incomplete.status_code, 400)
+        self.assertEqual(incomplete.data['code'], 'availability_interval_required')
+        self.assertEqual(naive.status_code, 400)
+        self.assertEqual(naive.data['code'], 'invalid_availability_interval')
+        self.assertEqual(reversed_interval.status_code, 400)
+        self.assertEqual(reversed_interval.data['code'], 'invalid_availability_interval')
+        self.assertEqual(zero_length.status_code, 400)
+        self.assertEqual(zero_length.data['code'], 'invalid_availability_interval')
+        self.assertEqual(too_long.status_code, 400)
+        self.assertEqual(too_long.data['code'], 'invalid_availability_interval')
+
+    def test_availability_filter_excludes_active_maintenance(self):
+        self.client.force_authenticate(self.student)
+        start_at = (timezone.now() + timedelta(days=2)).replace(microsecond=0)
+        end_at = start_at + timedelta(hours=1)
+        MaintenanceRecord(
+            resource=self.assigned_resource,
+            issue='Scheduled maintenance',
+            start_at=start_at,
+            end_at=end_at,
+            status=MaintenanceRecord.Status.SCHEDULED,
+            created_by=self.admin,
+        ).save(_service_write_token=MaintenanceRecord._SERVICE_WRITE_TOKEN)
+
+        response = self.client.get(
+            reverse('resource-list'),
+            {
+                'available_from': start_at.isoformat(),
+                'available_to': end_at.isoformat(),
+            },
+            **self.institution_header(),
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn(
+            str(self.assigned_resource.id),
+            {item['id'] for item in response.data['results']},
+        )
+
+    def test_availability_query_count_does_not_grow_with_resource_count(self):
+        self.client.force_authenticate(self.student)
+        start_at = (timezone.now() + timedelta(days=2)).replace(microsecond=0)
+        params = {
+            'available_from': start_at.isoformat(),
+            'available_to': (start_at + timedelta(hours=1)).isoformat(),
+        }
+
+        with CaptureQueriesContext(connection) as small_result_queries:
+            small_result = self.client.get(
+                reverse('resource-list'), params, **self.institution_header(),
+            )
+
+        for index in range(25):
+            Resource.objects.create(
+                building=self.assigned_building,
+                resource_type=self.global_type,
+                name=f'Query Count Room {index}',
+            )
+
+        with CaptureQueriesContext(connection) as large_result_queries:
+            large_result = self.client.get(
+                reverse('resource-list'), params, **self.institution_header(),
+            )
+
+        self.assertEqual(small_result.status_code, 200)
+        self.assertEqual(large_result.status_code, 200)
+        self.assertEqual(len(small_result_queries), len(large_result_queries))

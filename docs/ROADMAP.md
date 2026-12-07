@@ -17,7 +17,7 @@ implementation and verification details remain in [STATUS.md](STATUS.md).
 **Exit:** Cross-tenant isolation tests pass in CI, with supported methods and
 role/campus decisions represented in the security matrix.
 
-### Phase 2 — Shared one-off scheduling and availability
+### Phase 2 — Shared one-off scheduling and availability (implemented locally)
 
 - Audit the existing availability checks and shared Resource-row transaction
   locking across bookings and maintenance.
@@ -28,7 +28,11 @@ role/campus decisions represented in the security matrix.
 **Exit:** One-off booking, maintenance, and discovery can use the same
 availability rules without changing lifecycle behavior.
 
-### Phase 3 — BE-013: Availability-aware resource discovery
+Booking and maintenance lifecycle services continue to share Resource-row
+locking and conflict rules. Discovery applies those same approved-booking and
+blocking-maintenance overlap rules as a point-in-time filter.
+
+### Phase 3 — BE-013: Availability-aware resource discovery (implemented locally)
 
 - Add interval-aware resource filtering using the existing scheduling rules.
 - Treat availability as a point-in-time result; booking creation still checks
@@ -42,7 +46,7 @@ not expand BE-013 implicitly.
 **Exit:** Discovery and booking validation agree on availability for one-off
 bookings and maintenance.
 
-### Phase 4 — Frontend discovery integration
+### Phase 4 — Frontend discovery integration (implemented locally)
 
 - Extend Browse Resources, Resource Details, and the booking form with
   authoritative availability results.
@@ -50,7 +54,7 @@ bookings and maintenance.
 - Handle conflicts and campus-local time feedback.
 
 **Exit:** Student and authorized administrator one-off workflows work end to
-end in staging.
+end locally. Staging end-to-end verification remains in Phase 5.
 
 ### Phase 5 — Release verification
 

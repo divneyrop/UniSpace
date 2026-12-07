@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import api from '../api/client.js'
 import ResourceManagementPanel from './ResourceManagementPanel.jsx'
+import { campusLocalInputToIso, hasConfiguredTimezone } from '../utils/campusTime.js'
 
 const pageSize = 20
 
@@ -46,6 +47,8 @@ const defaultFilters = {
   capacity_min: '',
   capacity_max: '',
   status: 'active',
+  available_from: '',
+  available_to: '',
 }
 
 export default function ResourceBrowser({ institutionId, role }) {
@@ -80,11 +83,16 @@ export default function ResourceBrowser({ institutionId, role }) {
   })
   const [statusMessage, setStatusMessage] = useState('')
   const [statusError, setStatusError] = useState('')
+  const [filterError, setFilterError] = useState('')
   const canManage = role === 'institution_admin' || role === 'campus_manager'
   const isAdmin = role === 'institution_admin'
   const catalogs = catalogState.institutionId === institutionId
     ? catalogState.catalogs
     : emptyCatalogs
+  const availabilityCampus = catalogs.campuses.find((campus) => campus.id === draftFilters.campus_id)
+  const availabilityTimezone = hasConfiguredTimezone(availabilityCampus)
+    ? availabilityCampus.timezone
+    : ''
   const catalogError =
     catalogErrorState.institutionId === institutionId &&
     catalogErrorState.revision === revision
@@ -221,13 +229,44 @@ export default function ResourceBrowser({ institutionId, role }) {
 
   function applyFilters(event) {
     event.preventDefault()
+    setFilterError('')
+    const nextFilters = { ...draftFilters }
+    const hasAvailabilityStart = Boolean(nextFilters.available_from)
+    const hasAvailabilityEnd = Boolean(nextFilters.available_to)
+
+    if (hasAvailabilityStart !== hasAvailabilityEnd) {
+      setFilterError('Enter both the start and end times to filter by availability.')
+      return
+    }
+    if (hasAvailabilityStart) {
+      if (!nextFilters.campus_id) {
+        setFilterError('Choose a campus before checking availability so UniSpace can use its local time.')
+        return
+      }
+      if (!availabilityTimezone) {
+        setFilterError('Set a timezone for this campus before checking availability.')
+        return
+      }
+      try {
+        nextFilters.available_from = campusLocalInputToIso(nextFilters.available_from, availabilityTimezone)
+        nextFilters.available_to = campusLocalInputToIso(nextFilters.available_to, availabilityTimezone)
+      } catch (error) {
+        setFilterError(error.message)
+        return
+      }
+      if (new Date(nextFilters.available_to) <= new Date(nextFilters.available_from)) {
+        setFilterError('The end time must be after the start time.')
+        return
+      }
+    }
     setPage(1)
-    setFilters({ ...draftFilters })
+    setFilters(nextFilters)
   }
 
   function clearFilters() {
     setDraftFilters(defaultFilters)
     setFilters(defaultFilters)
+    setFilterError('')
     setPage(1)
   }
 
@@ -353,6 +392,26 @@ export default function ResourceBrowser({ institutionId, role }) {
             value={draftFilters.capacity_max}
           />
         </label>
+        <label>
+          Available from · campus time
+          <input
+            disabled={!availabilityTimezone}
+            name="available_from"
+            onChange={updateDraftFilter}
+            type="datetime-local"
+            value={draftFilters.available_from}
+          />
+        </label>
+        <label>
+          Available to · campus time
+          <input
+            disabled={!availabilityTimezone}
+            name="available_to"
+            onChange={updateDraftFilter}
+            type="datetime-local"
+            value={draftFilters.available_to}
+          />
+        </label>
         {canManage && (
           <label>
             Status
@@ -373,8 +432,14 @@ export default function ResourceBrowser({ institutionId, role }) {
             Clear
           </button>
         </div>
+        {availabilityTimezone && (draftFilters.available_from || draftFilters.available_to) && (
+          <p className="form-text resource-availability-note">
+            Availability is a point-in-time result. Booking requests are checked again at submission and approval.
+          </p>
+        )}
       </form>
 
+      {filterError && <p className="notice error-notice" role="alert">{filterError}</p>}
       {resourceError && <p className="notice error-notice" role="alert">{resourceError}</p>}
       {statusError && <p className="notice error-notice" role="alert">{statusError}</p>}
       {statusMessage && <p className="notice success-notice" role="status">{statusMessage}</p>}
@@ -389,6 +454,9 @@ export default function ResourceBrowser({ institutionId, role }) {
           <article className="resource-card" key={resource.id}>
             <div className="resource-card-heading">
               <span className="resource-type">{resource.resource_type.name}</span>
+              {filters.available_from && (
+                <span className="status-pill status-active">Available for selected time</span>
+              )}
               {canManage && (
                 <span className={`status-pill status-${resource.status}`}>
                   {resource.status}

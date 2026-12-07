@@ -1033,6 +1033,14 @@ Availability filtering must use the same conflict rules as booking
 creation. A search result is an availability snapshot; the final booking
 operation must re-check availability transactionally.
 
+The resource list accepts both timezone-aware ISO-8601 query parameters
+`available_from` and `available_to`. It returns only active resources without
+overlapping approved bookings or scheduled/in-progress maintenance in the
+requested half-open interval. Either missing parameter returns
+`availability_interval_required`; malformed, naive, reversed, or longer than
+seven-day intervals return `invalid_availability_interval`. The interval uses
+absolute instants, and availability is a snapshot rather than a reservation.
+
 ------------------------------------------------------------------------
 
 ## 9. Booking domain and conflict prevention
@@ -2241,8 +2249,8 @@ end-to-end workflows here:
     reviewer booking, notifications, analytics, password-reset screens,
     institution settings and membership administration (FE-007 committed as
     `f5ac043`).
--   Remaining: availability-aware resource discovery (BE-013) and its frontend
-    integration; integrated staging verification.
+-   Implemented locally: availability-aware resource discovery (BE-013) and its
+    campus-timezone frontend filter. Integrated staging verification remains.
 -   Complete responsive/accessibility review and end-to-end workflow tests.
 -   Complete staging deployment, production configuration verification,
     security review, backup/restore test and load testing.

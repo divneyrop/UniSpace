@@ -22,6 +22,9 @@ The platform enables institutions to manage campuses, buildings, classrooms, lab
 
 UniSpace aims to improve resource utilisation, eliminate scheduling conflicts, streamline approval workflows, and provide actionable analytics for institutional decision-making.
 
+For local installation and first institution onboarding, see
+[Run UniSpace locally](docs/LOCAL_V1.md).
+
 ---
 
 ## Vision
