@@ -2,9 +2,14 @@ from rest_framework import serializers
 from rest_framework.exceptions import NotFound, PermissionDenied
 
 from .invitations import create_invitation
+from .booking_policies import (
+    PLATFORM_MAX_ADVANCE_BOOKING_DAYS,
+    PLATFORM_MAX_BOOKING_DURATION_MINUTES,
+)
 from .models import (
     Building,
     Campus,
+    Institution,
     InstitutionInvitation,
     InstitutionMembership,
     MembershipCampus,
@@ -39,6 +44,68 @@ class RejectManagedInputMixin:
                 }
             )
         return super().to_internal_value(data)
+
+
+class InstitutionSettingsSerializer(RejectManagedInputMixin, serializers.ModelSerializer):
+    max_booking_duration_minutes = serializers.IntegerField(
+        required=False,
+        allow_null=True,
+        min_value=1,
+        max_value=PLATFORM_MAX_BOOKING_DURATION_MINUTES,
+    )
+    max_advance_booking_days = serializers.IntegerField(
+        required=False,
+        allow_null=True,
+        min_value=1,
+        max_value=PLATFORM_MAX_ADVANCE_BOOKING_DAYS,
+    )
+    platform_max_booking_duration_minutes = serializers.SerializerMethodField()
+    platform_max_advance_booking_days = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Institution
+        fields = [
+            'id',
+            'name',
+            'email',
+            'phone',
+            'status',
+            'max_booking_duration_minutes',
+            'max_advance_booking_days',
+            'platform_max_booking_duration_minutes',
+            'platform_max_advance_booking_days',
+            'created_at',
+            'updated_at',
+        ]
+        read_only_fields = [
+            'id',
+            'status',
+            'platform_max_booking_duration_minutes',
+            'platform_max_advance_booking_days',
+            'created_at',
+            'updated_at',
+        ]
+        validators = []
+
+    def get_fields(self):
+        fields = super().get_fields()
+        fields['email'].allow_blank = True
+        fields['phone'].allow_blank = True
+        return fields
+
+    def get_platform_max_booking_duration_minutes(self, instance):
+        return PLATFORM_MAX_BOOKING_DURATION_MINUTES
+
+    def get_platform_max_advance_booking_days(self, instance):
+        return PLATFORM_MAX_ADVANCE_BOOKING_DAYS
+
+    def validate_email(self, value):
+        return value.strip().lower()
+
+    def update(self, instance, validated_data):
+        if not validated_data:
+            return instance
+        return super().update(instance, validated_data)
 
 
 class CampusSerializer(RejectManagedInputMixin, serializers.ModelSerializer):

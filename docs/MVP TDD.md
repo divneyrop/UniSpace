@@ -1623,14 +1623,14 @@ Institution Admins and assigned Campus Managers may review within scope.
 Availability reports free only when neither approved bookings nor blocking
 maintenance overlaps the requested interval.
 
-Implemented in the repository: authentication, current-user context, campuses,
+Implemented in the repository: authentication, current-user context, institution
+settings (`GET/PATCH /institutions/{id}/`), campuses,
 buildings, campus assignments, memberships (list only), invitations, resources,
 resource types, resource features, bookings, booking review, booking
 amendments, availability, maintenance, notifications (including the unread
 count), analytics reporting, non-enumerating password reset and scoped
-login/reset throttling. Not yet implemented: institution settings
-(`GET/PATCH /institutions/{id}/`) and membership administration beyond the
-read-only list. The ordered backend gap register with frontend dependencies
+login/reset throttling. Not yet implemented: membership administration beyond
+the read-only list. The ordered backend gap register with frontend dependencies
 lives in `STATUS.md` section 8.1.
 
 ### 12.3 HTTP status guidance

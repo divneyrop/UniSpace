@@ -5,7 +5,7 @@ Title: Institution settings API
 Gap Reference: GAP-001 (`STATUS.md` section 8.1)
 
 Status:
-Ready for implementation.
+Implemented; focused API tests pass.
 
 Objective:
 Expose the active institution's settings through a tenant-scoped API so an

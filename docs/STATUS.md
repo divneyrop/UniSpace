@@ -539,7 +539,7 @@ Drafted implementation tickets (all under `docs/tickets/`):
 
 | ID | Capability and current state | Reference | Severity | Status / frontend dependency |
 |---|---|---|---|---|
-| GAP-001 | Institution settings API is not implemented; tenant settings and booking caps remain admin-only. | TDD 5.4, 12.2 | High | Planned - BE-007; institution settings UI |
+| GAP-001 | Institution settings API supports tenant-scoped reads and Institution Admin updates; institution settings UI remains. | TDD 5.4, 12.2 | High | Backend complete - BE-007; FE-006 |
 | GAP-002 | Membership administration remains list-only; no detail, role change, suspend/reactivate or removal API. | TDD 6.3, 15.4 | High | Planned - BE-008; membership UI |
 | GAP-003 | In-app notifications and booking email delivery are implemented; the notification workspace remains planned. | TDD 10, 12.2 | High | Backend complete - BE-009/010; FE ticket |
 | GAP-004 | SMTP configuration and notification retry are implemented; invitation attempts are persisted and surfaced, with token-rotating resend. | TDD 10.4, 17.2 | High (deployment) | Implemented - BE-010 + Phase 1 |

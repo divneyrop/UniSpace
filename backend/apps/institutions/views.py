@@ -1,6 +1,6 @@
 from django_filters.rest_framework import DjangoFilterBackend
 from django.db.models import OuterRef, Subquery
-from rest_framework import generics
+from rest_framework import generics, mixins
 from rest_framework.filters import OrderingFilter, SearchFilter
 from rest_framework.permissions import AllowAny, BasePermission, IsAuthenticated
 from rest_framework.exceptions import NotFound, PermissionDenied
@@ -18,6 +18,7 @@ from .invitations import (
 from .models import (
     Building,
     Campus,
+    Institution,
     InstitutionInvitation,
     InstitutionInvitationEmailDelivery,
     InstitutionMembership,
@@ -38,6 +39,7 @@ from .serializers import (
     CampusSerializer,
     InstitutionInvitationSerializer,
     InstitutionInvitationTokenSerializer,
+    InstitutionSettingsSerializer,
     InstitutionMembershipSummarySerializer,
 )
 
@@ -58,6 +60,25 @@ class CampusListCreateView(
     def perform_create(self, serializer):
         membership = get_active_membership(self.request)
         serializer.save(institution=membership.institution)
+
+
+class InstitutionSettingsView(
+    mixins.RetrieveModelMixin,
+    mixins.UpdateModelMixin,
+    generics.GenericAPIView,
+):
+    serializer_class = InstitutionSettingsSerializer
+    permission_classes = [IsAuthenticated, CanManageInstitutionCatalog]
+
+    def get_queryset(self):
+        membership = get_active_membership(self.request)
+        return Institution.objects.filter(pk=membership.institution_id)
+
+    def get(self, request, *args, **kwargs):
+        return self.retrieve(request, *args, **kwargs)
+
+    def patch(self, request, *args, **kwargs):
+        return self.partial_update(request, *args, **kwargs)
 
 
 class CampusDetailView(

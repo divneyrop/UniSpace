@@ -16,10 +16,16 @@ from .views import (
     InstitutionInvitationRevokeView,
     InstitutionInvitationListCreateView,
     InstitutionMembershipListView,
+    InstitutionSettingsView,
     CampusListCreateView,
 )
 
 urlpatterns = [
+    path(
+        'institutions/<uuid:pk>/',
+        InstitutionSettingsView.as_view(),
+        name='institution-settings',
+    ),
     path('campuses/', CampusListCreateView.as_view(), name='campus-list'),
     path('campuses/<uuid:pk>/', CampusDetailView.as_view(), name='campus-detail'),
     path(
