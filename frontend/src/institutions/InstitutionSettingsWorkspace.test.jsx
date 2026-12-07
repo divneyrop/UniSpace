@@ -22,7 +22,8 @@ const institution = {
 
 function setup({ role = 'institution_admin', getError, patchError } = {}) {
   let shouldFail = Boolean(getError)
-  api.get.mockImplementation(() => {
+  api.get.mockImplementation((endpoint) => {
+    if (endpoint === 'campuses/') return Promise.resolve({ data: { results: [], next: null } })
     if (shouldFail) {
       shouldFail = false
       return Promise.reject(getError)

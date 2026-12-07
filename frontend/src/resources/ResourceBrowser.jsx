@@ -51,7 +51,7 @@ const defaultFilters = {
   available_to: '',
 }
 
-export default function ResourceBrowser({ institutionId, role }) {
+export default function ResourceBrowser({ institutionId, role, onOpenInstitutionSettings }) {
   const [catalogState, setCatalogState] = useState({
     institutionId: null,
     revision: -1,
@@ -299,21 +299,13 @@ export default function ResourceBrowser({ institutionId, role }) {
         <p className="notice">Select an active institution to view its resources.</p>
       )}
 
-      {canManage && institutionId && (
-        <ResourceManagementPanel
-          {...catalogs}
-          onChanged={() => setRevision((current) => current + 1)}
-          role={role}
-        />
-      )}
-
       {catalogError && <p className="notice error-notice" role="alert">{catalogError}</p>}
       {catalogLoading && <p className="loading-message">Loading campus and resource filters…</p>}
 
       <form className="resource-filters" onSubmit={applyFilters}>
         <div className="resource-finder-heading">
           <h2>Where and when?</h2>
-          <p>Choose a campus to use its local time for availability.</p>
+          <p>Start with a campus and time. Add details only if you need them.</p>
         </div>
         <label className="filter-search">
           Search
@@ -337,6 +329,37 @@ export default function ResourceBrowser({ institutionId, role }) {
             ))}
           </select>
         </label>
+        <label className="resource-availability-field">
+          Available from · campus time
+          <input
+            disabled={!availabilityTimezone}
+            name="available_from"
+            onChange={updateDraftFilter}
+            type="datetime-local"
+            value={draftFilters.available_from}
+          />
+        </label>
+        <label className="resource-availability-field">
+          Available to · campus time
+          <input
+            disabled={!availabilityTimezone}
+            name="available_to"
+            onChange={updateDraftFilter}
+            type="datetime-local"
+            value={draftFilters.available_to}
+          />
+        </label>
+        {availabilityCampus && !availabilityTimezone && (
+          <div className="resource-timezone-notice" role="status">
+            <span><strong>{availabilityCampus.name} needs a timezone.</strong> Availability search and bookings use campus local time. Ask an Institution Admin to set it in Institution settings.</span>
+            {isAdmin && onOpenInstitutionSettings && (
+              <button className="text-button" onClick={onOpenInstitutionSettings} type="button">Set campus timezone</button>
+            )}
+          </div>
+        )}
+        <details className="resource-more-filters">
+          <summary>More filters</summary>
+          <div className="resource-more-filter-grid">
         <label>
           Building
           <select
@@ -398,26 +421,6 @@ export default function ResourceBrowser({ institutionId, role }) {
             value={draftFilters.capacity_max}
           />
         </label>
-        <label>
-          Available from · campus time
-          <input
-            disabled={!availabilityTimezone}
-            name="available_from"
-            onChange={updateDraftFilter}
-            type="datetime-local"
-            value={draftFilters.available_from}
-          />
-        </label>
-        <label>
-          Available to · campus time
-          <input
-            disabled={!availabilityTimezone}
-            name="available_to"
-            onChange={updateDraftFilter}
-            type="datetime-local"
-            value={draftFilters.available_to}
-          />
-        </label>
         {canManage && (
           <label>
             Status
@@ -432,6 +435,8 @@ export default function ResourceBrowser({ institutionId, role }) {
             </select>
           </label>
         )}
+          </div>
+        </details>
         <div className="filter-actions">
           <button className="secondary-button" type="submit">Apply filters</button>
           <button className="text-button" onClick={clearFilters} type="button">
@@ -527,6 +532,15 @@ export default function ResourceBrowser({ institutionId, role }) {
             Next
           </button>
         </nav>
+      )}
+      {canManage && institutionId && (
+        <section className="resource-management-section" aria-label="Manage campus resources">
+          <ResourceManagementPanel
+            {...catalogs}
+            onChanged={() => setRevision((current) => current + 1)}
+            role={role}
+          />
+        </section>
       )}
     </div>
   )

@@ -11,6 +11,7 @@ import AnalyticsWorkspace from './analytics/AnalyticsWorkspace.jsx'
 import InstitutionSettingsWorkspace from './institutions/InstitutionSettingsWorkspace.jsx'
 import MembershipAdministrationWorkspace from './memberships/MembershipAdministrationWorkspace.jsx'
 import { PasswordResetConfirmPage, PasswordResetRequestForm } from './auth/PasswordResetForms.jsx'
+import InstitutionLanding from './auth/InstitutionLanding.jsx'
 import { clearPublicHash, readPublicAuthRoute } from './auth/passwordResetRoute.js'
 import './App.css'
 import './wayfinding.css'
@@ -199,6 +200,7 @@ function Workspace() {
   const [activeView, setActiveView] = useState('overview')
   const [isLoggingOut, setIsLoggingOut] = useState(false)
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false)
+  const [openingInstitutionId, setOpeningInstitutionId] = useState(null)
 
   const activeMembership = user.memberships.find(
     (membership) =>
@@ -215,6 +217,13 @@ function Workspace() {
   async function handleInstitutionChange(event) {
     setActiveView('overview')
     await selectInstitution(event.target.value)
+  }
+
+  async function openInstitution(institutionId) {
+    setOpeningInstitutionId(institutionId)
+    const selected = await selectInstitution(institutionId)
+    if (selected) setActiveView('overview')
+    setOpeningInstitutionId(null)
   }
 
   function navigateTo(view) {
@@ -244,6 +253,20 @@ function Workspace() {
 
   const userName = [user.first_name, user.last_name].filter(Boolean).join(' ') || user.email
   const userInitial = userName.charAt(0).toUpperCase()
+
+  if (activeMemberships.length > 1 && !activeMembership) {
+    return (
+      <InstitutionLanding
+        accountName={user.first_name || user.email}
+        error={error}
+        isLoggingOut={isLoggingOut}
+        memberships={activeMemberships}
+        onLogout={handleLogout}
+        onSelect={openInstitution}
+        openingId={openingInstitutionId}
+      />
+    )
+  }
 
   return (
     <main className="workspace">
@@ -379,7 +402,7 @@ function Workspace() {
               role={role}
             />
           ) : activeView === 'resources' ? (
-            <ResourceBrowser institutionId={activeInstitutionId} role={role} />
+            <ResourceBrowser institutionId={activeInstitutionId} onOpenInstitutionSettings={() => navigateTo('institution')} role={role} />
           ) : activeView === 'maintenance' ? (
             <MaintenanceWorkspace
               key={`${activeInstitutionId}:${role}`}

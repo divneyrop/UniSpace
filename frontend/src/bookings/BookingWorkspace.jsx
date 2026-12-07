@@ -280,7 +280,7 @@ export default function BookingWorkspace({ institutionId }) {
                   })}
                 </select>
               </label>
-              {resource && <p className="booking-timezone-note">{location.timezone ? 'Times shown in ' + location.timezone + '.' : 'Bookings are unavailable because this campus has no configured timezone.'}</p>}
+              {resource && <p className="booking-timezone-note">{location.timezone ? 'Times shown in ' + location.timezone + '.' : 'Bookings are unavailable because this campus has no configured timezone. An Institution Admin can set it in Institution settings.'}</p>}
               <div className="booking-time-grid">
                 <label className="form-label">Start time<input className="form-control" disabled={!location.timezone} required type="datetime-local" value={start} onChange={(event) => { setStart(event.target.value); setAvailable(false) }} /></label>
                 <label className="form-label">End time<input className="form-control" disabled={!location.timezone} required type="datetime-local" value={end} onChange={(event) => { setEnd(event.target.value); setAvailable(false) }} /></label>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import api from '../api/client.js'
+import CampusTimezoneSettings from './CampusTimezoneSettings.jsx'
 
 function getErrorMessage(error, saving = false) {
   const data = error.response?.data
@@ -225,6 +226,7 @@ export default function InstitutionSettingsWorkspace({ institutionId, role }) {
           )}
         </form>
       </div>
+      {canEdit && <CampusTimezoneSettings />}
     </section>
   )
 }
