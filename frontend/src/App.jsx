@@ -9,6 +9,7 @@ import BookingReviewWorkspace from './bookings/BookingReviewWorkspace.jsx'
 import NotificationCenter from './notifications/NotificationCenter.jsx'
 import AnalyticsWorkspace from './analytics/AnalyticsWorkspace.jsx'
 import InstitutionSettingsWorkspace from './institutions/InstitutionSettingsWorkspace.jsx'
+import MembershipAdministrationWorkspace from './memberships/MembershipAdministrationWorkspace.jsx'
 import { PasswordResetConfirmPage, PasswordResetRequestForm } from './auth/PasswordResetForms.jsx'
 import { clearPublicHash, readPublicAuthRoute } from './auth/passwordResetRoute.js'
 import './App.css'
@@ -20,6 +21,7 @@ const navigationByRole = {
     { id: 'invitations', label: 'Invitations' },
     { id: 'bookings', label: 'Booking approvals' },
     { id: 'institution', label: 'Institution settings' },
+    { id: 'memberships', label: 'Memberships' },
     { id: 'notifications', label: 'Notifications' },
     { id: 'analytics', label: 'Analytics' },
   ],
@@ -392,6 +394,13 @@ function Workspace() {
           ) : activeView === 'institution' && role === 'institution_admin' ? (
             <InstitutionSettingsWorkspace
               key={`institution:${activeInstitutionId}:${role}`}
+              institutionId={activeInstitutionId}
+              role={role}
+            />
+          ) : activeView === 'memberships' && role === 'institution_admin' ? (
+            <MembershipAdministrationWorkspace
+              key={`memberships:${activeInstitutionId}:${role}`}
+              currentUserEmail={user.email}
               institutionId={activeInstitutionId}
               role={role}
             />

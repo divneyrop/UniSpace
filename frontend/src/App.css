@@ -271,6 +271,311 @@
   }
 }
 
+/* --------------------------------------------------------------------------
+   Membership administration — the institutional register
+   -------------------------------------------------------------------------- */
+.membership-workspace {
+  display: grid;
+  gap: 20px;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding-bottom: 40px;
+}
+
+.membership-workspace > .eyebrow,
+.membership-workspace > h1,
+.membership-workspace > .content-intro {
+  margin-bottom: 0;
+}
+
+.membership-panel {
+  overflow: hidden;
+  padding: clamp(18px, 2.6vw, 28px);
+  border: 1px solid var(--rule);
+  border-top: 3px solid var(--stamp);
+  border-radius: var(--radius);
+  background: var(--sheet);
+  box-shadow: none;
+}
+
+.membership-panel-heading,
+.membership-detail-heading,
+.membership-audit-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.membership-panel-heading h2,
+.membership-detail-heading h2,
+.membership-audit-heading h3 {
+  margin: 3px 0 0;
+  font-family: var(--font-record);
+  font-size: 23px;
+  font-weight: 500;
+}
+
+.membership-filters {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.6fr) repeat(2, minmax(140px, 0.8fr)) auto;
+  align-items: end;
+  gap: 12px;
+  margin: 20px 0 14px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.membership-filters label,
+.membership-role-form label {
+  display: grid;
+  gap: 6px;
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.membership-filters .form-control,
+.membership-filters .form-select,
+.membership-role-form .form-select {
+  min-height: 40px;
+  border-color: var(--rule-strong);
+  border-radius: var(--radius);
+  background-color: var(--paper);
+  font: inherit;
+  font-size: 13px;
+}
+
+.membership-table-wrap {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+
+.membership-table {
+  min-width: 700px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.membership-table thead th {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--rule-strong);
+  background: var(--board);
+  color: var(--ink-muted);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.035em;
+  text-transform: uppercase;
+}
+
+.membership-table tbody td {
+  padding: 11px 12px;
+  border-color: var(--rule);
+  background: transparent;
+  vertical-align: middle;
+}
+
+.membership-table tbody tr.is-selected td {
+  background: var(--stamp-tint);
+}
+
+.membership-table td:first-child strong,
+.membership-table td:first-child small {
+  display: block;
+}
+
+.membership-table td:first-child small {
+  color: var(--ink-muted);
+  font-size: 11.5px;
+}
+
+.membership-status {
+  display: inline-block;
+  padding: 3px 7px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px;
+  background: var(--board);
+  color: var(--ink-soft);
+  font-size: 10px;
+  font-weight: 650;
+  text-transform: capitalize;
+}
+
+.membership-status.is-active {
+  border-color: var(--free);
+  background: var(--free-tint);
+  color: var(--free);
+}
+
+.membership-status.is-suspended {
+  border-color: var(--clash);
+  background: var(--clash-tint);
+  color: var(--clash);
+}
+
+.membership-status.is-invited {
+  border-color: var(--pending);
+  background: var(--pending-tint);
+  color: #6b4c0b;
+}
+
+.membership-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 14px;
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+.membership-detail-heading {
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.membership-detail-heading p {
+  margin: 4px 0 0;
+  color: var(--ink-muted);
+}
+
+.membership-detail-grid {
+  display: grid;
+  grid-template-columns: minmax(150px, 0.7fr) minmax(220px, 1.3fr);
+  gap: 22px;
+  padding: 20px 0;
+}
+
+.membership-detail-grid > div {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+}
+
+.membership-campus-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.membership-campus-list li {
+  display: grid;
+  gap: 1px;
+  padding: 6px 9px;
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  background: var(--paper);
+  font-size: 12px;
+}
+
+.membership-campus-list small {
+  color: var(--ink-muted);
+  font-size: 10px;
+  text-transform: capitalize;
+}
+
+.membership-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  padding: 18px 0;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+}
+
+.membership-role-form {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) auto;
+  align-items: end;
+  gap: 8px 10px;
+  min-width: min(100%, 360px);
+  margin-right: auto;
+}
+
+.membership-role-form label {
+  grid-column: 1 / -1;
+}
+
+.membership-invited-note {
+  max-width: 58ch;
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+.membership-audit {
+  margin-top: 20px;
+}
+
+.membership-audit-heading {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.membership-audit-list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.membership-audit-list li {
+  display: grid;
+  gap: 3px;
+  padding: 12px 2px;
+  border-bottom: 1px solid var(--rule);
+  font-size: 12px;
+}
+
+.membership-audit-list li span {
+  color: var(--ink-muted);
+  font-size: 11px;
+}
+
+@media (max-width: 760px) {
+  .membership-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .membership-search-field {
+    grid-column: 1 / -1;
+  }
+
+  .membership-filters > button {
+    min-height: 40px;
+  }
+}
+
+@media (max-width: 520px) {
+  .membership-detail-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .membership-role-form {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .membership-actions > .btn {
+    width: 100%;
+  }
+
+  .membership-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .membership-search-field {
+    grid-column: auto;
+  }
+}
+
 .eyebrow {
   display: flex;
   align-items: center;
