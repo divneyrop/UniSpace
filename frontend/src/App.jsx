@@ -13,6 +13,7 @@ import MembershipAdministrationWorkspace from './memberships/MembershipAdministr
 import { PasswordResetConfirmPage, PasswordResetRequestForm } from './auth/PasswordResetForms.jsx'
 import { clearPublicHash, readPublicAuthRoute } from './auth/passwordResetRoute.js'
 import './App.css'
+import './wayfinding.css'
 
 const navigationByRole = {
   institution_admin: [
@@ -406,11 +407,24 @@ function Workspace() {
             />
           ) : activeView === 'overview' ? (
             <>
-              <p className="eyebrow">Your workspace</p>
-              <h1>Hello, {user.first_name || user.email}</h1>
-              <p className="content-intro">
-                Your membership and institution details, as UniSpace holds them.
-              </p>
+              <div className="workspace-welcome">
+                <div>
+                  <p className="wayfinding-kicker">Your campus, in view</p>
+                  <h1>Welcome, {user.first_name || user.email}</h1>
+                  <p className="content-intro">
+                    Find a room, keep track of your plans, and see what needs your attention.
+                  </p>
+                </div>
+                {activeMembership && (
+                  <button
+                    className="welcome-action"
+                    onClick={() => navigateTo('resources')}
+                    type="button"
+                  >
+                    {role === 'student' || role === 'lecturer' ? 'Browse spaces' : 'View campus resources'}
+                  </button>
+                )}
+              </div>
               {activeMembership ? (
                 <div className="summary-card card">
                   <span className="summary-label">Active institution</span>

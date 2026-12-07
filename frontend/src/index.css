@@ -1,24 +1,23 @@
 /* ==========================================================================
-   UniSpace — design tokens and Bootstrap 5 bridge
-   The register: pressed board, printed ink, registrar violet.
-   Green, ochre and red are reserved for resource state and never decoration.
+   UniSpace — campus wayfinding palette and Bootstrap 5 bridge
    ========================================================================== */
 
 :root {
   color-scheme: light;
 
-  --board: #e4e7dd;
-  --sheet: #f6f7f1;
-  --paper: #fdfef9;
-  --ink: #171d19;
-  --ink-soft: #414b43;
-  --ink-muted: #67716a;
-  --rule: #c6cdc1;
-  --rule-strong: #a3ada0;
+  --board: #e8efeb;
+  --sheet: #f7faf8;
+  --paper: #ffffff;
+  --ink: #172a28;
+  --ink-soft: #3d5550;
+  --ink-muted: #687c77;
+  --rule: #cfdbd6;
+  --rule-strong: #a8bcb4;
 
-  --stamp: #4a3a96;
-  --stamp-deep: #352a73;
-  --stamp-tint: #eae7f7;
+  --stamp: #176247;
+  --stamp-deep: #104833;
+  --stamp-tint: #e0eee7;
+  --signal: #d8ea56;
 
   --free: #1c6b4b;
   --free-tint: #e2efe7;
@@ -27,7 +26,7 @@
   --clash: #a33526;
   --clash-tint: #f7e5e2;
 
-  --radius: 3px;
+  --radius: 6px;
 
   --font-ui: 'Archivo Variable', Archivo, 'Helvetica Neue', Arial, sans-serif;
   --font-record: 'Newsreader Variable', Newsreader, 'Iowan Old Style', Georgia, serif;
@@ -51,30 +50,30 @@
   --bs-body-color: var(--ink);
   --bs-heading-color: var(--ink);
   --bs-emphasis-color: var(--ink);
-  --bs-secondary-color: #5d675f;
+  --bs-secondary-color: #596e68;
   --bs-tertiary-color: var(--ink-muted);
   --bs-secondary-bg: var(--sheet);
   --bs-tertiary-bg: var(--paper);
-  --bs-light: #e9ece2;
-  --bs-light-rgb: 233, 236, 226;
+  --bs-light: #e8efeb;
+  --bs-light-rgb: 232, 239, 235;
   --bs-dark: var(--ink);
-  --bs-dark-rgb: 23, 29, 25;
+  --bs-dark-rgb: 23, 42, 40;
   --bs-border-color: var(--rule);
-  --bs-border-color-translucent: rgba(23, 29, 25, 0.12);
-  --bs-border-radius: 3px;
+  --bs-border-color-translucent: rgba(23, 42, 40, 0.12);
+  --bs-border-radius: 6px;
   --bs-border-radius-sm: 2px;
-  --bs-border-radius-lg: 4px;
-  --bs-border-radius-xl: 6px;
-  --bs-link-color: #3f3184;
-  --bs-link-color-rgb: 63, 49, 132;
+  --bs-border-radius-lg: 7px;
+  --bs-border-radius-xl: 9px;
+  --bs-link-color: #176247;
+  --bs-link-color-rgb: 23, 98, 71;
   --bs-link-hover-color: var(--stamp-deep);
-  --bs-link-hover-color-rgb: 53, 42, 115;
+  --bs-link-hover-color-rgb: 16, 72, 51;
   --bs-primary: var(--stamp);
-  --bs-primary-rgb: 74, 58, 150;
+  --bs-primary-rgb: 23, 98, 71;
   --bs-primary-text-emphasis: var(--stamp-deep);
   --bs-primary-bg-subtle: var(--stamp-tint);
-  --bs-primary-border-subtle: #d2cceb;
-  --bs-secondary: #5d675f;
+  --bs-primary-border-subtle: #b9d5c7;
+  --bs-secondary: #596e68;
   --bs-success: var(--free);
   --bs-success-rgb: 28, 107, 75;
   --bs-success-text-emphasis: #175239;
@@ -90,7 +89,7 @@
   --bs-warning-text-emphasis: #6b4c0b;
   --bs-warning-bg-subtle: var(--pending-tint);
   --bs-warning-border-subtle: #e3d2a8;
-  --bs-focus-ring-color: rgba(74, 58, 150, 0.3);
+  --bs-focus-ring-color: rgba(23, 98, 71, 0.26);
 }
 
 * {
@@ -139,11 +138,11 @@ hr {
 }
 
 ::selection {
-  background: #d9d3f0;
+  background: #cfe3d7;
   color: var(--ink);
 }
 
-/* Keyboard focus stays visible on paper and on violet fills alike. */
+/* Keyboard focus stays visible on every surface. */
 a:focus-visible,
 button:focus-visible,
 input:focus-visible,
@@ -205,7 +204,7 @@ summary:focus-visible,
   --bs-btn-active-bg: var(--stamp-deep);
   --bs-btn-active-border-color: var(--stamp-deep);
   --bs-btn-disabled-color: #7a739b;
-  --bs-btn-disabled-border-color: #d2cceb;
+  --bs-btn-disabled-border-color: #b9d5c7;
 }
 
 .btn-outline-secondary {
@@ -289,7 +288,7 @@ summary:focus-visible,
   border-color: var(--stamp);
   background-color: var(--paper);
   color: var(--ink);
-  box-shadow: 0 0 0 3px rgba(74, 58, 150, 0.16);
+  box-shadow: 0 0 0 3px rgba(23, 98, 71, 0.16);
 }
 
 .form-control::placeholder {

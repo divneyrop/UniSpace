@@ -90,7 +90,7 @@
 }
 
 .day-sheet-cell.is-taken {
-  background: #e4dff5;
+  background: var(--stamp-tint);
   color: var(--stamp-deep);
 }
 
@@ -655,7 +655,7 @@
 
 .login-form input:focus {
   border-color: var(--stamp);
-  outline: 2px solid rgba(74, 58, 150, 0.22);
+  outline: 2px solid rgba(23, 98, 71, 0.16);
   outline-offset: 0;
 }
 
@@ -902,7 +902,7 @@
   display: inline-flex;
   margin: 22px 8px 0;
   padding: 3px 8px;
-  border: 1px solid #cdc7e6;
+  border: 1px solid #b9d5c7;
   border-radius: 2px;
   background: var(--stamp-tint);
   color: var(--stamp-deep);
@@ -1133,7 +1133,7 @@
 .management-form textarea:focus,
 .assignment-form select:focus {
   border-color: var(--stamp);
-  outline: 2px solid rgba(74, 58, 150, 0.16);
+  outline: 2px solid rgba(23, 98, 71, 0.16);
   outline-offset: 0;
 }
 
@@ -1480,7 +1480,7 @@
 
 .booking-status-completed,
 .maintenance-status-scheduled {
-  border-color: #d2cceb;
+  border-color: #b9d5c7;
   background: var(--stamp-tint);
   color: var(--stamp-deep);
 }
@@ -1600,7 +1600,7 @@
 }
 
 .booking-list-item:hover {
-  background: rgba(74, 58, 150, 0.05);
+  background: rgba(23, 98, 71, 0.06);
 }
 
 .booking-list-item.is-selected {
@@ -1749,7 +1749,7 @@
   cursor: pointer;
 }
 
-.booking-review-row:hover { background: rgba(74, 58, 150, 0.05); }
+.booking-review-row:hover { background: rgba(23, 98, 71, 0.06); }
 .booking-review-row.is-selected { background: var(--stamp-tint); box-shadow: inset 3px 0 0 var(--stamp); }
 .booking-review-row-title { color: var(--ink); font-size: 12.5px; font-weight: 650; }
 .booking-review-row-requester,
@@ -1851,7 +1851,7 @@
 }
 
 .maintenance-record-card:hover {
-  background: rgba(74, 58, 150, 0.04);
+  background: rgba(23, 98, 71, 0.05);
 }
 
 .maintenance-record-card.is-selected {

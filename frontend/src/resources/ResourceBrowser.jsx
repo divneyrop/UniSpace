@@ -287,11 +287,13 @@ export default function ResourceBrowser({ institutionId, role }) {
 
   return (
     <div className="resource-browser">
-      <p className="eyebrow">Campus inventory</p>
-      <h1>{canManage ? 'Campus resources' : 'Browse resources'}</h1>
-      <p className="content-intro">
-        Find bookable spaces and equipment across your institution.
-      </p>
+      <div className="resource-page-intro">
+        <p className="wayfinding-kicker">Campus directory</p>
+        <h1>{canManage ? 'Campus resources' : 'Find a space'}</h1>
+        <p className="content-intro">
+          Search rooms, labs, and shared equipment by place, capacity, and time.
+        </p>
+      </div>
 
       {!institutionId && (
         <p className="notice">Select an active institution to view its resources.</p>
@@ -309,6 +311,10 @@ export default function ResourceBrowser({ institutionId, role }) {
       {catalogLoading && <p className="loading-message">Loading campus and resource filters…</p>}
 
       <form className="resource-filters" onSubmit={applyFilters}>
+        <div className="resource-finder-heading">
+          <h2>Where and when?</h2>
+          <p>Choose a campus to use its local time for availability.</p>
+        </div>
         <label className="filter-search">
           Search
           <input
@@ -444,6 +450,18 @@ export default function ResourceBrowser({ institutionId, role }) {
       {statusError && <p className="notice error-notice" role="alert">{statusError}</p>}
       {statusMessage && <p className="notice success-notice" role="status">{statusMessage}</p>}
       {resourceLoading && <p className="loading-message">Loading resources…</p>}
+
+      {!resourceLoading && !resourceError && resources.length > 0 && (
+        <div className="resource-results-heading">
+          <div>
+            <h2>Spaces to consider</h2>
+            <p>{totalCount} {totalCount === 1 ? 'space' : 'spaces'} match your search</p>
+          </div>
+          {filters.available_from && (
+            <span className="resource-results-time">Availability checked for this time</span>
+          )}
+        </div>
+      )}
 
       {!resourceLoading && !resourceError && resources.length === 0 && (
         <p className="notice">No resources match these filters.</p>
