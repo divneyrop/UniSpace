@@ -1,6 +1,10 @@
 # UniSpace Engineering Roadmap
 
-Updated: 2026-12-07
+Updated: 2026-12-10
+
+Read this alongside [Engineering Status](STATUS.md) and [Release Readiness](RELEASE_READINESS.md).
+The MVP supports local presentation and guided onboarding; this roadmap does
+not represent production deployment or launch approval.
 
 This roadmap separates MVP delivery from deferred product features. Current
 implementation and verification details remain in [STATUS.md](STATUS.md).
@@ -88,3 +92,11 @@ Future discovery/design work should define:
 implementation is scheduled. Once approved, add recurrence generation,
 conflict, amendment, maintenance, availability, and concurrency suites as
 dedicated test modules.
+
+## Institution onboarding enablement
+
+The operator guide describes the current manual local onboarding flow. The
+repeatable seed command and synthetic presentation dataset are planned in
+[`SEEDING_PLAN.md`](SEEDING_PLAN.md); neither is implemented yet. Keep the
+command local/demo-only, idempotent, and guarded against production before
+using it for repeatable onboarding or presentations.

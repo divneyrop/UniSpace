@@ -1,6 +1,6 @@
 # API authorization matrix — SEC-001
 
-Updated: 2026-12-07  
+Updated: 2026-12-10
 Status: Initial inventory; endpoint-by-method regression coverage is in progress.
 
 This matrix records the current intended access boundary. Tenant object lookup
@@ -28,7 +28,8 @@ will verify these implicit methods in the method inventory as well.
 | `campus-assignments` | `GET`, `POST` | Active institution | Institution Admin |
 | `campus-assignments/{id}` | `DELETE` | Active institution | Institution Admin |
 | `memberships`, `memberships/{id}`, suspend/reactivate | `GET`; `PATCH`; `POST` as applicable | Active institution | Institution Admin |
-| `audit-events`, `audit-events/{id}` | `GET` | Active institution | Institution Admin; immutable, no write method |
+| `audit-events` | `GET` | Active institution | Institution Admin; immutable, no write method |
+| `audit-events/{id}` | Route registered, no GET handler | Active institution | Known implementation gap: current view returns method-not-allowed; do not describe detail retrieval as available |
 | `invitations` | `GET`, `POST` | Active institution; Campus Manager limited to assigned campuses | Institution Admin or Campus Manager |
 | invitation resend/revoke | `POST` | Active institution and assigned campus | Institution Admin or Campus Manager |
 | invitation preview/accept | `POST` | Token-bound public action | Public, token validation required |

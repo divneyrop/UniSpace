@@ -5,10 +5,20 @@
 > (Reviewer / Technical Mentor).
 
 Last Updated: 2026-12-10
-Updated By: FE-ADMIN frontend ticket pass (settings, memberships, invitations, notifications, analytics, overviews)
-Current Branch: freebuff/e8c1fc84374d3e1436d1781e
-Latest Commit: 4392ac9 (notification URL state persistence and overview finalisation)
-Overall Project Status: In Progress
+Updated By: Main-branch MVP documentation audit
+Current Branch at Audit: main
+Implementation Baseline at Audit: 680bb94 (custom UniSpace favicon and image assets)
+Overall Project Status: Core local one-off MVP implemented; staging and production release verification remain open
+
+Documentation audit note (2026-12-10): The current checkout includes later
+merged frontend work for role-aware overviews, resource workflows, institution
+switching, membership administration, settings, invitations, notification URL
+state, and analytics. The README stack description and this handoff’s task
+header were stale and have been reconciled. New product, API, onboarding,
+architecture, security, release, and seeding-plan documents are indexed in
+`docs/DOCS_INDEX.md`. No tests or runtime checks were run during this
+documentation audit; verification figures below are historical records from
+their stated earlier runs, not verification of the current audit commit.
 
 ---
 
@@ -30,9 +40,8 @@ Frontend:
 - Bootstrap 5 + custom CSS design system (Archivo / Newsreader)
 
 Deployment:
-- Render
-- Vercel
-- Neon PostgreSQL
+- Intended targets: Render, Vercel, Neon PostgreSQL.
+- No production deployment is asserted; see `RELEASE_READINESS.md`.
 
 Primary Objective:
 Digitise institutional resource discovery, management,
@@ -584,6 +593,11 @@ Technical Debt:
 - Add a repeatable PostgreSQL verification service/configuration for CI.
 - Separate test discovery configuration or test package structure if app
   test modules are to be run without explicit labels.
+- `AuditEventDetailReadOnlyView` is mapped to a URL but currently has no GET
+  handler; list-based audit history works and is what the frontend uses. Either
+  implement and verify detail retrieval or remove the unsupported route.
+- The API reference is maintained Markdown; no generated OpenAPI schema or
+  interactive API explorer is configured.
 
 Security Concerns:
 - Booking endpoints use active tenant membership and campus-scoped querysets;
@@ -615,15 +629,18 @@ in the approved ticket.
 
 # 10. CURRENT TASK
 
-Ticket ID: FE-ADMIN frontend ticket pass
-Title: Settings, memberships, invitations, notifications, analytics and role-aware overviews
+Ticket ID: Documentation audit
+Title: Product documentation, institution onboarding, API reference, and seed-data plan
 
 Status:
-Frontend refinements implemented and verified with Vitest (133 tests), lint and
-production build. Staging end-to-end, accessibility and production-environment
-validation remain release gates.
+Documentation was reconciled against the current `main` checkout at `680bb94`.
+The new guides define supported MVP functionality, current local onboarding,
+API behavior, architecture/security boundaries, release gates, and the proposed
+seed command/data contract. The seed command and OpenAPI endpoint do not exist
+yet. No tests, runtime checks, or build were run during this documentation
+pass.
 
-# 11. LAST COMPLETED TASK
+# 11. PRIOR IMPLEMENTATION AND VERIFICATION RECORD (HISTORICAL)
 
 Tickets:
 Current-state audit and documentation reconciliation.
@@ -638,7 +655,8 @@ Implementation Summary:
 - Added durable invitation delivery records, failure visibility in the API/admin/frontend and token-rotating safe resend.
 - Reconciled STATUS, TDD, ADR and ticket states with current implementation and verification results.
 
-Tests Executed:
+Tests recorded at that earlier implementation checkpoint (not rerun during the
+2026-12-10 documentation audit):
 - Backend regression suite: 238 passed against PostgreSQL; focused resource
   suite: 18 passed, including availability query-count coverage.
 - Frontend `npm test`: 72 passed across 13 files.
@@ -653,13 +671,13 @@ Tests Executed:
 
 Immediate Next Task:
 1. Complete SEC-001's resolved-route/method matrix and targeted authorization
-   tests; keep the PostgreSQL workflow green.
-2. Run staging end-to-end workflows for requester booking, reviewer lifecycle,
-   amendments, maintenance conflicts, membership administration, notifications
-   and recovery.
-3. Complete responsive/accessibility and production configuration reviews.
-   Recurring series, occurrence management and recurrence-specific conflict/
-   exception behavior are deferred in `ROADMAP.md`.
+   coverage; review endpoint implementation discrepancies noted in
+   `API_REFERENCE.md`.
+2. Implement the planned, production-guarded, idempotent local/demo seed
+   command described in `SEEDING_PLAN.md` when that work is approved.
+3. Run staging end-to-end workflows, accessibility/responsive review, and
+   production configuration checks before making any launch-readiness claim.
+   Recurring series and occurrence behavior remain deferred in `ROADMAP.md`.
 
 ---
 

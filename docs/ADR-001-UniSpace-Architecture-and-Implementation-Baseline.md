@@ -23,7 +23,9 @@ UniSpace will use:
 - PostgreSQL as the production database.
 - Simple JWT for authentication.
 - Axios for frontend API communication.
-- Render for the backend, Vercel for the frontend, and Neon for PostgreSQL.
+- Render for the backend, Vercel for the frontend, and Neon for PostgreSQL as
+  intended hosting targets. These are architecture choices, not evidence that
+  UniSpace has been deployed there or that a release has been verified.
 
 The backend will remain a modular monolith divided by Django apps. This
 avoids premature microservices and keeps booking operations and database

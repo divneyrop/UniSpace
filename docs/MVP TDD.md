@@ -24,6 +24,14 @@ sequence.
 It is a design baseline, not evidence that any feature has already been
 implemented.
 
+Implementation note (2026-12-10): This is the initial pre-implementation
+blueprint. Some sections preserve proposals such as React Router and named
+hosting providers. The current frontend uses hash-based URL state without
+React Router, and no production deployment is asserted. For implementation
+reality and the current public API, use [`STATUS.md`](./STATUS.md),
+[`API_REFERENCE.md`](./API_REFERENCE.md), and
+[`ARCHITECTURE.md`](./ARCHITECTURE.md).
+
 For implementation reality, verified tests, deployment readiness and remaining
 work, use [`STATUS.md`](./STATUS.md). Features below describe the target
 contract; their presence here alone does not mean they are complete.
