@@ -2158,6 +2158,110 @@
   gap: 12px;
 }
 
+.invitation-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .invitation-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.campus-selector {
+  display: grid;
+  gap: 6px;
+  position: relative;
+}
+
+.campus-selector-label {
+  color: var(--ink-soft);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.campus-selector-button {
+  min-height: 42px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  padding: 0 12px;
+}
+
+.campus-selector-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+.campus-selector-list {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 220px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  background: var(--sheet);
+  box-shadow: 0 12px 28px rgba(17, 56, 41, 0.12);
+}
+
+.campus-selector-option {
+  padding: 6px 8px;
+  border-radius: 6px;
+}
+
+.campus-selector-option:hover {
+  background: var(--paper);
+}
+
+.invitation-status-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: capitalize;
+  background: var(--paper);
+  border: 1px solid var(--rule-strong);
+}
+
+.invitation-status-badge.is-pending {
+  background: #fff7e6;
+  color: #8a6116;
+  border-color: #f0d9a6;
+}
+
+.invitation-status-badge.is-accepted {
+  background: #eaf5ee;
+  color: #1f5c3a;
+  border-color: #b9dcc6;
+}
+
+.invitation-status-badge.is-revoked {
+  background: #fbe9e7;
+  color: #8b2f24;
+  border-color: #e8b9b3;
+}
+
+.invitation-role-help {
+  color: var(--ink-muted);
+  font-size: 11.5px;
+}
+
 /* --------------------------------------------------------------------------
    Notifications
    -------------------------------------------------------------------------- */
@@ -2326,6 +2430,39 @@
 .analytics-empty { margin: 0; }
 .analytics-peak-callout { margin: 0 0 14px; padding: 12px 14px; border-left: 3px solid var(--stamp); background: var(--stamp-tint); color: var(--ink-soft); font-size: 12px; }
 .analytics-peak-callout strong { color: var(--stamp-deep); }
+
+.analytics-table {
+  table-layout: fixed;
+  width: 100%;
+}
+
+.analytics-heatmap {
+  display: grid;
+  gap: 4px;
+  margin-top: 14px;
+}
+
+.analytics-heatmap-row {
+  display: grid;
+  grid-template-columns: 88px repeat(24, minmax(0, 1fr));
+  gap: 3px;
+  align-items: center;
+}
+
+.analytics-heatmap-label {
+  color: var(--ink-muted);
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.analytics-heatmap-cell {
+  height: 14px;
+  border-radius: 2px;
+  background: var(--stamp);
+}
 
 /* --------------------------------------------------------------------------
    Responsive

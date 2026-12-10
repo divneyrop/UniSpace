@@ -176,6 +176,18 @@ export default function AnalyticsWorkspace({ institutionId, role }) {
     setFilters({ ...draftFilters })
   }
 
+  function toLocalInput(date) {
+    const pad = (value) => String(value).padStart(2, '0')
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+  }
+
+  function applyPreset(days) {
+    const end = new Date()
+    const start = new Date(end.getTime() - days * 24 * 60 * 60 * 1000)
+    setDraftFilters((current) => ({ ...current, start: toLocalInput(start), end: toLocalInput(end) }))
+    setFilterError('')
+  }
+
   function clearFilters() {
     setDraftFilters(defaultFilters)
     setFilters(defaultFilters)
@@ -240,11 +252,11 @@ export default function AnalyticsWorkspace({ institutionId, role }) {
         <p className="analytics-filter-heading">Report filters</p>
         <div className="analytics-filter-grid">
           <label>
-            Window start <span>(device local time)</span>
+            Window start <span>(campus-local time)</span>
             <input className="form-control" name="start" onChange={updateDraft} type="datetime-local" value={draftFilters.start} />
           </label>
           <label>
-            Window end <span>(device local time)</span>
+            Window end <span>(campus-local time)</span>
             <input className="form-control" name="end" onChange={updateDraft} type="datetime-local" value={draftFilters.end} />
           </label>
           <label>
@@ -287,6 +299,8 @@ export default function AnalyticsWorkspace({ institutionId, role }) {
           </label>
         </div>
         <div className="analytics-filter-actions">
+          <button className="btn btn-outline-secondary" onClick={() => applyPreset(7)} type="button">Last 7 days</button>
+          <button className="btn btn-outline-secondary" onClick={() => applyPreset(30)} type="button">Last 30 days</button>
           <button className="btn btn-primary" disabled={reportLoading} type="submit">Apply filters</button>
           <button className="btn btn-outline-secondary" onClick={clearFilters} type="button">Clear filters</button>
         </div>
@@ -373,6 +387,33 @@ export default function AnalyticsWorkspace({ institutionId, role }) {
                       <tr key={`${row.weekday}-${row.hour}`}><th scope="row">{row.weekday_name}</th><td>{String(row.hour).padStart(2, '0')}:00</td><td>{row.booked_hours}</td></tr>
                     ))}</tbody>
                   </table>
+                </div>
+              )}
+              {reports.peakPeriods.results.length > 0 && (
+                <div className="analytics-heatmap" aria-label="Peak booking heatmap" role="img">
+                  {Array.from({ length: 7 }, (_, weekday) => (
+                    <div className="analytics-heatmap-row" key={weekday}>
+                      <span className="analytics-heatmap-label">
+                        {reports.peakPeriods.results.find((row) => row.weekday === weekday)?.weekday_name
+                          ?? ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][weekday]}
+                      </span>
+                      {Array.from({ length: 24 }, (_, hour) => {
+                        const value = reports.peakPeriods.results.find(
+                          (row) => row.weekday === weekday && row.hour === hour,
+                        )?.booked_hours ?? 0
+                        const max = Math.max(...reports.peakPeriods.results.map((row) => row.booked_hours), 1)
+                        const intensity = Math.round((value / max) * 100)
+                        return (
+                          <span
+                            className="analytics-heatmap-cell"
+                            key={hour}
+                            style={{ opacity: value ? 0.25 + intensity / 133 : 0.08 }}
+                            title={`${value} booked hours`}
+                          />
+                        )
+                      })}
+                    </div>
+                  ))}
                 </div>
               )}
             </section>
