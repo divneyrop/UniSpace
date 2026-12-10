@@ -19,6 +19,22 @@
   --stamp-tint: #e0eee7;
   --signal: #d8ea56;
 
+  /* Global shell tokens: forest surfaces, lime highlights, canvas */
+  --forest: #113829;
+  --forest-soft: #18543d;
+  --lime: #d2f34c;
+  --canvas: #f4f6f5;
+
+  /* Semantic status badges */
+  --ok-ink: #0f5132;
+  --ok-bg: #d1e7dd;
+  --warn-ink: #664d03;
+  --warn-bg: #fff3cd;
+  --info-ink: #055160;
+  --info-bg: #cff4fc;
+  --bad-ink: #842029;
+  --bad-bg: #f8d7da;
+
   --free: #1c6b4b;
   --free-tint: #e2efe7;
   --pending: #8a6412;

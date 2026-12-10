@@ -79,6 +79,7 @@ class UserMeView(APIView):
             'email': request.user.email,
             'first_name': request.user.first_name,
             'last_name': request.user.last_name,
+            'is_platform_admin': request.user.is_platform_admin,
             'memberships': [
                 {
                     'id': str(membership.id),

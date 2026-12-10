@@ -4,11 +4,21 @@
 > ChatGPT (Principal Architect), VS Code (Builder), and Claude
 > (Reviewer / Technical Mentor).
 
-Last Updated: 2026-12-07
-Updated By: BE-013 availability discovery and local v1 onboarding guide verified
-Current Branch: dev
-Latest Commit: local availability discovery and onboarding milestone (see branch history)
-Overall Project Status: In Progress
+Last Updated: 2026-12-10
+Updated By: Platform Console implementation
+Current Branch at Audit: main
+Implementation Baseline at Audit: 680bb94 (custom UniSpace favicon and image assets)
+Overall Project Status: Core local one-off MVP implemented; staging and production release verification remain open
+
+Platform administration update (2026-12-10): Added the JWT-protected Platform
+Console institution directory and lifecycle actions, with audit events for
+activation/suspension/reactivation. Platform Admin status is included in
+`GET /users/me/`; no public signup path grants it. Django Admin remains at
+`/admin/` with a separate session and `is_staff` gate. The structural
+`provision_institution` command remains additive, creates institutions as
+`pending`, and keeps campus/building codes optional. The frontend production
+build and Django system check passed. No tests were run for the console change.
+The earlier provisioning full-suite result is recorded under Current Task.
 
 ---
 
@@ -30,9 +40,8 @@ Frontend:
 - Bootstrap 5 + custom CSS design system (Archivo / Newsreader)
 
 Deployment:
-- Render
-- Vercel
-- Neon PostgreSQL
+- Intended targets: Render, Vercel, Neon PostgreSQL.
+- No production deployment is asserted; see `RELEASE_READINESS.md`.
 
 Primary Objective:
 Digitise institutional resource discovery, management,
@@ -63,6 +72,11 @@ Completed:
 - Access and refresh JWT authentication with refresh-token rotation and logout blacklist.
 - Institution membership, role, platform-admin and active-institution resolution.
 - Institution, campus, building, membership-campus and invitation models and migrations.
+- Operator institution provisioning command and structural onboarding JSON
+  contract; no schema migration is required. New institutions remain pending
+  until separately activated by an authorized operator.
+- Platform Console for global institution status/contact/count review and
+  audited lifecycle transitions, protected by `is_platform_admin`.
 - Institution lifecycle filtering for active tenant context.
 - Campus and campus-assignment management.
 - Building management.
@@ -584,6 +598,11 @@ Technical Debt:
 - Add a repeatable PostgreSQL verification service/configuration for CI.
 - Separate test discovery configuration or test package structure if app
   test modules are to be run without explicit labels.
+- `AuditEventDetailReadOnlyView` is mapped to a URL but currently has no GET
+  handler; list-based audit history works and is what the frontend uses. Either
+  implement and verify detail retrieval or remove the unsupported route.
+- The API reference is maintained Markdown; no generated OpenAPI schema or
+  interactive API explorer is configured.
 
 Security Concerns:
 - Booking endpoints use active tenant membership and campus-scoped querysets;
@@ -615,14 +634,22 @@ in the approved ticket.
 
 # 10. CURRENT TASK
 
-Ticket ID: BE-013 / local v1 setup
-Title: Availability-aware discovery and local institution onboarding
+Ticket ID: Platform administration
+Title: Platform Console for institution oversight and lifecycle management
 
 Status:
-Implemented and verified locally. Staging end-to-end, accessibility, and
-production-environment validation remain release gates.
+Implemented the institution directory and audited lifecycle API for platform
+admins, plus a dedicated frontend console with search, status filters, metrics,
+and confirmation/reason steps. New platform admins land in the console; accounts
+with institutional memberships can switch back to their institution workspace.
+The Django Admin link opens `/admin/` separately and does not share the frontend
+JWT session. Frontend production build and `manage.py check` passed. No test suite
+was run for this change. In the preceding provisioning change, the focused
+provisioning tests passed (14); the 253-test backend run had 251 passing and two
+booking API status-code assertion failures. Structural provisioning is
+documented separately, and demo scenario seeding remains planned.
 
-# 11. LAST COMPLETED TASK
+# 11. PRIOR IMPLEMENTATION AND VERIFICATION RECORD (HISTORICAL)
 
 Tickets:
 Current-state audit and documentation reconciliation.
@@ -637,7 +664,8 @@ Implementation Summary:
 - Added durable invitation delivery records, failure visibility in the API/admin/frontend and token-rotating safe resend.
 - Reconciled STATUS, TDD, ADR and ticket states with current implementation and verification results.
 
-Tests Executed:
+Tests recorded at that earlier implementation checkpoint (not rerun during the
+2026-12-10 documentation audit):
 - Backend regression suite: 238 passed against PostgreSQL; focused resource
   suite: 18 passed, including availability query-count coverage.
 - Frontend `npm test`: 72 passed across 13 files.
@@ -652,13 +680,13 @@ Tests Executed:
 
 Immediate Next Task:
 1. Complete SEC-001's resolved-route/method matrix and targeted authorization
-   tests; keep the PostgreSQL workflow green.
-2. Run staging end-to-end workflows for requester booking, reviewer lifecycle,
-   amendments, maintenance conflicts, membership administration, notifications
-   and recovery.
-3. Complete responsive/accessibility and production configuration reviews.
-   Recurring series, occurrence management and recurrence-specific conflict/
-   exception behavior are deferred in `ROADMAP.md`.
+   coverage; review endpoint implementation discrepancies noted in
+   `API_REFERENCE.md`.
+2. Design the separate local/demo scenario seeder described in
+   `SEEDING_PLAN.md`; structural institution provisioning is implemented.
+3. Run staging end-to-end workflows, accessibility/responsive review, and
+   production configuration checks before making any launch-readiness claim.
+   Recurring series and occurrence behavior remain deferred in `ROADMAP.md`.
 
 ---
 

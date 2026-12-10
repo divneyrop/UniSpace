@@ -1,196 +1,60 @@
 # UniSpace
 
-> Intelligent Multi-Campus Resource & Space Management Platform
+> A campus resource operations workspace for discovering, booking, managing,
+> and reporting on shared institutional spaces.
 
-## Proprietary Notice
+## What it does
+
+UniSpace gives institutions one place to organize campuses, buildings, rooms,
+labs, and other shared resources; lets members discover resources and request
+one-off bookings; routes requests through a review workflow; and accounts for
+maintenance that blocks a resource. Institution administrators manage
+membership and policy. Campus managers work within assigned campuses. Analytics
+summarize booking activity and booked hours.
+
+The current MVP is suitable for a local presentation and guided institution
+onboarding. Staging validation and production release gates remain open; see
+[Release Readiness](docs/RELEASE_READINESS.md).
+
+## Start here
+
+- [Documentation index](docs/DOCS_INDEX.md)
+- [Product & User Guide](docs/PRODUCT_GUIDE.md)
+- [Institution Onboarding & Operations](docs/ONBOARDING_OPERATIONS.md)
+- [Institution Provisioning Guide](docs/PROVISIONING.md)
+- [Run UniSpace locally](docs/LOCAL_V1.md)
+- [API Reference](docs/API_REFERENCE.md)
+- [Architecture Overview](docs/ARCHITECTURE.md)
+- [Demo Scenario Seeding Plan](docs/SEEDING_PLAN.md) — planned separately from
+  structural institution provisioning.
+- [Security & Privacy Notes](docs/SECURITY_AND_PRIVACY.md)
+- [Engineering Status](docs/STATUS.md) and [Roadmap](docs/ROADMAP.md)
+
+## Technology
+
+- **Frontend:** React, Vite, Axios, Bootstrap 5, and UniSpace CSS using Archivo
+  and Newsreader.
+- **Backend:** Django 5.2, Django REST Framework, and Simple JWT.
+- **Database:** PostgreSQL for normal local v1 and deployed use. Booking
+  overlap protection relies on PostgreSQL `btree_gist` and a GiST exclusion
+  constraint.
+- **Email:** Django email backend; local v1 defaults to console delivery.
+- **Production configuration:** strict Django production settings are present
+  in `backend/config/settings/production.py`; actual deployment is a separate
+  release gate.
+
+## Repository map
+
+```text
+backend/   Django API, domain apps, migrations and settings
+frontend/  React/Vite client and UI
+docs/      Product, onboarding, engineering and release documentation
+```
+
+## Proprietary notice
 
 This repository contains proprietary and confidential software.
 
-Copyright © 2026 Divney.
-
-All rights reserved. No part of this project may be copied, reproduced,
-distributed, modified, or commercialised without prior written permission
-from the project owner.
-
----
-
-## Overview
-
-UniSpace is a scalable resource and space management platform designed for universities, colleges, TVETs, training institutions, innovation hubs, and educational organisations.
-
-The platform enables institutions to manage campuses, buildings, classrooms, laboratories, meeting rooms, equipment, and other shared resources through a centralized booking and approval system.
-
-UniSpace aims to improve resource utilisation, eliminate scheduling conflicts, streamline approval workflows, and provide actionable analytics for institutional decision-making.
-
-For local installation and first institution onboarding, see
-[Run UniSpace locally](docs/LOCAL_V1.md).
-
----
-
-## Vision
-
-To become the leading African platform for intelligent campus resource management by helping institutions maximise the utilisation of physical assets through efficient scheduling, automation, and data-driven insights.
-
----
-
-## Problem Statement
-
-Many institutions still rely on fragmented processes such as:
-
-- Manual booking forms
-- Email requests
-- WhatsApp groups
-- Paper registers
-- Excel spreadsheets
-
-These approaches often lead to:
-
-- Double bookings
-- Poor resource visibility
-- Approval delays
-- Administrative overhead
-- Underutilized facilities
-- Lack of analytical reporting
-
-UniSpace provides a centralized solution that addresses these challenges while remaining scalable for multiple institutions and campuses.
-
----
-
-## MVP Features
-
-### Authentication & Access Control
-
-- JWT Authentication
-- Role-Based Access Control
-- Multi-role user support
-- Institutional account management
-
-### Institution Management
-
-- Institution management
-- Campus management
-- Building management
-
-### Resource Management
-
-- Resource categories
-- Resource inventory
-- Resource features
-- Maintenance scheduling
-
-### Booking Management
-
-- Resource reservations
-- Booking approvals
-- Booking cancellation
-- Conflict detection
-
-### Notifications
-
-- In-app notifications
-- Email notifications
-
-### Analytics
-
-- Booking statistics
-- Resource utilisation
-- Campus activity reports
-- Administrative dashboards
-
----
-
-## User Roles
-
-### Super Admin
-
-Platform-wide management.
-
-Responsibilities:
-
-- Manage institutions
-- System monitoring
-- Platform configuration
-
-### Institution Admin
-
-Manages an institution.
-
-Responsibilities:
-
-- Manage campuses
-- Manage users
-- Assign roles
-- View reports
-
-### Campus Manager
-
-Manages campus resources.
-
-Responsibilities:
-
-- Resource administration
-- Approval workflows
-- Maintenance scheduling
-
-### Lecturer
-
-Responsibilities:
-
-- View resources
-- Book resources
-- Track reservations
-
-### Student
-
-Responsibilities:
-
-- Search resources
-- Request bookings
-- View booking history
-
----
-
-## High-Level Architecture
-
-```text
-React Frontend
-        │
-        ▼
-Django REST API
-        │
-        ▼
-PostgreSQL Database
-        │
-        ▼
-Analytics Engine
-```
-
----
-
-## Technology Stack
-
-### Frontend
-
-- React
-- React Router
-- Axios
-- Material UI
-- Recharts
-
-### Backend
-
-- Django
-- Django REST Framework
-- Simple JWT
-
-### Database
-
-- PostgreSQL
-
-### Deployment
-
-- Vercel (Frontend)
-- Render (Backend)
-- Neon PostgreSQL
-
----
+Copyright © 2026 Divney. All rights reserved. No part of this project may be
+copied, reproduced, distributed, modified, or commercialised without prior
+written permission from the project owner.

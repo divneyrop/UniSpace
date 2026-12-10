@@ -3,6 +3,10 @@
 This guide runs the one institution v1 on a developer machine. Local setup uses
 PostgreSQL, Django's development settings, and console email. It does not require
 a hosted database, email provider, analytics account, or deployment service.
+For role capabilities and first-institution configuration, see the
+[Product Guide](PRODUCT_GUIDE.md) and
+[Onboarding & Operations Guide](ONBOARDING_OPERATIONS.md). The proposed seed
+command is not implemented; see the [Seed Data Plan](SEEDING_PLAN.md).
 
 ## Requirements
 

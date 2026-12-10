@@ -1,9 +1,4 @@
-const roleLabels = {
-  institution_admin: 'Institution admin',
-  campus_manager: 'Campus manager',
-  lecturer: 'Lecturer',
-  student: 'Student',
-}
+import { roleLabel } from './roles.js'
 
 export default function InstitutionLanding({ accountName, memberships, error, openingId, onSelect, onLogout, isLoggingOut }) {
   return (
@@ -30,7 +25,7 @@ export default function InstitutionLanding({ accountName, memberships, error, op
                 <div className="institution-choice-mark" aria-hidden="true">{membership.institution.name.charAt(0).toUpperCase()}</div>
                 <div className="institution-choice-copy">
                   <h2>{membership.institution.name}</h2>
-                  <p>{roleLabels[membership.role] ?? membership.role}</p>
+                  <p>{roleLabel(membership.role)}</p>
                 </div>
                 <button className="welcome-action" disabled={Boolean(openingId)} onClick={() => onSelect(id)} type="button">
                   {opening ? 'Opening…' : 'Open workspace'} <span aria-hidden="true">→</span>

@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import api from '../api/client.js'
+import { rateLimitMessage } from '../api/rateLimit.js'
+import { canManageInstitutionCatalog } from '../auth/roles.js'
 import CampusTimezoneSettings from './CampusTimezoneSettings.jsx'
 
 function getErrorMessage(error, saving = false) {
@@ -12,6 +14,9 @@ function getErrorMessage(error, saving = false) {
   }
   if (error.response.status === 404) {
     return 'This institution is not available in your active institution context.'
+  }
+  if (error.response.status === 429) {
+    return rateLimitMessage(error)
   }
   if (typeof data?.detail === 'string') return data.detail
   if (data && typeof data === 'object') {
@@ -66,7 +71,7 @@ function toPayload(draft) {
 }
 
 export default function InstitutionSettingsWorkspace({ institutionId, role }) {
-  const canEdit = role === 'institution_admin'
+  const canEdit = canManageInstitutionCatalog(role)
   const [institution, setInstitution] = useState(null)
   const [draft, setDraft] = useState(null)
   const [loading, setLoading] = useState(true)
