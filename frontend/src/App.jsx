@@ -520,7 +520,10 @@ function Workspace() {
             />
           ) : activeView === 'bookings' && canManageCampusResources(role) ? (
             <BookingReviewWorkspace
+              campusAssignments={activeMembership?.campus_assignments ?? []}
+              currentUserEmail={user.email}
               initialParams={route.params}
+              institutionName={activeMembership?.institution.name ?? ''}
               key={'booking-review:' + activeInstitutionId + ':' + role}
               institutionId={activeInstitutionId}
               role={role}

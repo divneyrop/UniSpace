@@ -1787,6 +1787,173 @@
 .booking-review-amendments { margin-top: 14px; font-size: 11.5px; }
 .booking-review-amendments h4 { font-size: 12px; font-weight: 650; }
 
+/* Scope reminder: institution-wide or assigned campuses only. */
+.booking-review-scope {
+  display: grid;
+  gap: 4px;
+  margin-top: 18px;
+  padding: 12px 14px;
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--forest);
+  border-radius: var(--radius);
+  background: var(--sheet);
+}
+
+.booking-review-scope-chip {
+  margin: 0;
+  color: var(--forest);
+  font-size: 11.5px;
+  font-weight: 650;
+}
+
+.booking-review-scope-note {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 11.5px;
+}
+
+/* Long labels such as "All authorised campuses" stay readable, never clipped. */
+.booking-review-filters .form-select {
+  width: 100%;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.booking-review-row-purpose {
+  grid-column: 1 / -1;
+  color: var(--ink-soft);
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+
+.booking-review-detail-subtitle {
+  margin: 2px 0 0;
+  color: var(--ink-muted);
+  font-size: 11.5px;
+}
+
+.booking-review-empty { padding: 22px 4px; }
+.booking-review-empty h3 {
+  margin: 0 0 6px;
+  color: var(--ink);
+  font-family: var(--font-record);
+  font-size: 17px;
+  font-weight: 500;
+}
+.booking-review-empty p {
+  margin: 0 0 12px;
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+.booking-review-skeleton span,
+.booking-review-detail-skeleton span {
+  display: block;
+  height: 9px;
+  border-radius: 4px;
+  background: linear-gradient(
+    90deg,
+    rgba(17, 56, 41, 0.07),
+    rgba(17, 56, 41, 0.16),
+    rgba(17, 56, 41, 0.07)
+  );
+  background-size: 200% 100%;
+  animation: booking-skeleton 1.2s ease-in-out infinite;
+}
+
+.booking-review-skeleton {
+  display: grid;
+  gap: 8px;
+  padding: 14px 10px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.booking-review-skeleton span:nth-child(2) { width: 72%; }
+.booking-review-skeleton span:nth-child(3) { width: 48%; }
+
+.booking-review-detail-skeleton {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.booking-review-detail-skeleton span:nth-child(2) { width: 84%; }
+.booking-review-detail-skeleton span:nth-child(4) { width: 64%; }
+
+@keyframes booking-skeleton {
+  0% { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
+}
+
+/* A pending amendment compares the approved slot with the requested change. */
+.booking-review-amendment {
+  margin: 18px 0;
+  padding: 14px;
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--stamp);
+  border-radius: var(--radius);
+  background: var(--stamp-tint);
+}
+
+.booking-review-amendment h3 {
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--font-record);
+  font-size: 17px;
+  font-weight: 500;
+}
+
+.booking-review-amendment-intro {
+  margin: 0 0 10px;
+  color: var(--ink-soft);
+  font-size: 11.5px;
+}
+
+.booking-review-amendment-diff {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  font-size: 11.5px;
+}
+
+.booking-review-amendment-diff li {
+  display: grid;
+  gap: 2px;
+  padding: 7px 0;
+  border-top: 1px solid rgba(17, 56, 41, 0.12);
+}
+
+.booking-review-amendment-diff strong {
+  color: var(--ink-muted);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.booking-review-diff-current {
+  color: var(--ink-muted);
+  text-decoration: line-through;
+}
+
+.booking-review-diff-arrow { display: none; }
+
+.booking-review-diff-proposed {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+@media (min-width: 901px) {
+  /* The inspector follows the queue as it scrolls, like maintenance. */
+  .booking-review-detail-panel {
+    position: sticky;
+    top: 16px;
+    max-height: calc(100vh - 32px);
+    overflow-y: auto;
+  }
+}
+
 @media (max-width: 900px) {
   .booking-review-grid { grid-template-columns: 1fr; }
 }
