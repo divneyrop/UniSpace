@@ -118,7 +118,7 @@ export default function NotificationCenter({ onOpenBookings }) {
   async function openBooking(notification) {
     if (notification.target_type !== 'booking' || !notification.target_id) return
     if (!await markRead(notification)) return
-    onOpenBookings?.()
+    onOpenBookings?.(notification.target_id)
   }
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize))

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import api from '../api/client.js'
+import { useDialogA11y } from '../hooks/useDialogA11y.js'
 import { fieldErrorsFrom, resourceErrorMessage } from './errors.js'
 
 const emptyForm = {
@@ -35,6 +36,7 @@ export default function ResourceForm({
   resourceTypes,
 }) {
   const [form, setForm] = useState(() => toForm(resource))
+  const dialogRef = useDialogA11y(onClose)
   const [errors, setErrors] = useState({})
   const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -116,7 +118,9 @@ export default function ResourceForm({
         aria-labelledby="resource-form-title"
         aria-modal="true"
         className="resource-modal"
+        ref={dialogRef}
         role="dialog"
+        tabIndex={-1}
       >
         <div className="resource-modal-heading">
           <div>

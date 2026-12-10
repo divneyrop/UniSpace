@@ -507,17 +507,21 @@ function Workspace() {
             </>
           ) : activeView === 'bookings' && (role === 'lecturer' || role === 'student') ? (
             <BookingWorkspace
+              initialParams={route.params}
               key={'booking:' + activeInstitutionId + ':' + role}
               institutionId={activeInstitutionId}
             />
           ) : activeView === 'bookings' && (role === 'institution_admin' || role === 'campus_manager') ? (
             <BookingReviewWorkspace
+              initialParams={route.params}
               key={'booking-review:' + activeInstitutionId + ':' + role}
               institutionId={activeInstitutionId}
               role={role}
             />
           ) : activeView === 'notifications' ? (
-            <NotificationCenter onOpenBookings={() => navigateTo('bookings')} />
+            <NotificationCenter
+              onOpenBookings={(bookingId) => navigateTo('bookings', bookingId ? { booking: bookingId } : {})}
+            />
           ) : activeView === 'analytics' ? (
             <AnalyticsWorkspace
               key={'analytics:' + activeInstitutionId + ':' + role}
@@ -536,6 +540,7 @@ function Workspace() {
             />
           ) : activeView === 'maintenance' ? (
             <MaintenanceWorkspace
+              initialParams={route.params}
               key={`${activeInstitutionId}:${role}`}
               institutionId={activeInstitutionId}
               role={role}

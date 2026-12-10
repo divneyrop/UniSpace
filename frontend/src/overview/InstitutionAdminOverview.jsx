@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import api from '../api/client.js'
+import { useDialogA11y } from '../hooks/useDialogA11y.js'
 import { formatCampusDateTime, hasConfiguredTimezone } from '../utils/campusTime.js'
 
 const queueLimit = 6
@@ -156,6 +157,7 @@ export default function InstitutionAdminOverview({
   const [actionError, setActionError] = useState('')
   const [notice, setNotice] = useState('')
   const [rejectTarget, setRejectTarget] = useState(null)
+  const rejectDialogRef = useDialogA11y(closeReject, { active: Boolean(rejectTarget) })
   const [rejectReason, setRejectReason] = useState('')
   const [rejectError, setRejectError] = useState('')
   const [isRejecting, setIsRejecting] = useState(false)
@@ -376,7 +378,7 @@ export default function InstitutionAdminOverview({
           hint="Bookings awaiting review"
           label="Pending approvals"
           loading={queue.loading}
-          onClick={() => onNavigate('bookings')}
+          onClick={() => onNavigate('bookings', { status: 'pending' })}
           onRetry={retry}
           value={queue.count}
         />
@@ -401,6 +403,7 @@ export default function InstitutionAdminOverview({
           hint="Scheduled or in progress"
           label="Active maintenance"
           loading={maintenance.loading}
+          onClick={() => onNavigate('maintenance', { status: 'scheduled' })}
           onRetry={retry}
           value={maintenance.count}
         />
@@ -430,7 +433,11 @@ export default function InstitutionAdminOverview({
               <h2 id="overview-queue-title">Pending booking approvals</h2>
               <p>Requests that need a decision from your team.</p>
             </div>
-            <button className="text-button" onClick={() => onNavigate('bookings')} type="button">
+            <button
+              className="text-button"
+              onClick={() => onNavigate('bookings', { status: 'pending' })}
+              type="button"
+            >
               View all
             </button>
           </div>
@@ -480,6 +487,13 @@ export default function InstitutionAdminOverview({
                     >
                       Reject
                     </button>
+                    <button
+                      className="btn btn-link btn-sm"
+                      onClick={() => onNavigate('bookings', { booking: booking.id, status: 'pending' })}
+                      type="button"
+                    >
+                      Open
+                    </button>
                   </div>
                 </li>
               ))}
@@ -505,12 +519,18 @@ export default function InstitutionAdminOverview({
               <ul className="overview-campus-list">
                 {activity.rows.map((campus) => (
                   <li key={campus.campus_id}>
-                    <span className="overview-campus-name">{campus.campus_name}</span>
-                    <span className="overview-campus-stat">
-                      {campus.approved_bookings} approved
-                      <span aria-hidden="true"> · </span>
-                      {campus.booked_hours} h
-                    </span>
+                    <button
+                      className="overview-campus-row"
+                      onClick={() => onNavigate('resources', { campus_id: campus.campus_id })}
+                      type="button"
+                    >
+                      <span className="overview-campus-name">{campus.campus_name}</span>
+                      <span className="overview-campus-stat">
+                        {campus.approved_bookings} approved
+                        <span aria-hidden="true"> · </span>
+                        {campus.booked_hours} h
+                      </span>
+                    </button>
                   </li>
                 ))}
               </ul>
@@ -554,7 +574,9 @@ export default function InstitutionAdminOverview({
             aria-labelledby="overview-reject-title"
             aria-modal="true"
             className="overview-modal"
+            ref={rejectDialogRef}
             role="dialog"
+            tabIndex={-1}
           >
             <h2 id="overview-reject-title">Reject this booking?</h2>
             <p className="overview-modal-meta">

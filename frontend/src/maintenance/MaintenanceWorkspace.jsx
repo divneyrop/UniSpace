@@ -38,7 +38,11 @@ async function getAll(endpoint, params) {
   return results
 }
 
-export default function MaintenanceWorkspace({ institutionId, role }) {
+export default function MaintenanceWorkspace({
+  initialParams = {},
+  institutionId,
+  role,
+}) {
   const canManage = role === 'institution_admin' || role === 'campus_manager'
   const [catalogs, setCatalogs] = useState({
     campuses: [],
@@ -48,8 +52,13 @@ export default function MaintenanceWorkspace({ institutionId, role }) {
   const [catalogError, setCatalogError] = useState('')
   const [catalogLoading, setCatalogLoading] = useState(true)
 
-  const [draftFilters, setDraftFilters] = useState(defaultFilters)
-  const [filters, setFilters] = useState(defaultFilters)
+  const initialFilters = {
+    ...defaultFilters,
+    campus_id: initialParams.campus_id ?? '',
+    status: initialParams.status ?? '',
+  }
+  const [draftFilters, setDraftFilters] = useState(initialFilters)
+  const [filters, setFilters] = useState(initialFilters)
   const [page, setPage] = useState(1)
   const [revision, setRevision] = useState(0)
 
@@ -58,7 +67,7 @@ export default function MaintenanceWorkspace({ institutionId, role }) {
   const [listError, setListError] = useState('')
   const [listLoading, setListLoading] = useState(true)
 
-  const [selectedId, setSelectedId] = useState(null)
+  const [selectedId, setSelectedId] = useState(initialParams.record ?? initialParams.booking ?? null)
   const [detailRecord, setDetailRecord] = useState(null)
   const [detailError, setDetailError] = useState('')
   const [detailLoading, setDetailLoading] = useState(false)

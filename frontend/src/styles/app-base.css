@@ -2359,3 +2359,27 @@
   }
 }
 
+/* Keyboard focus must stay visible on every control. The ring uses the forest
+   ink on light surfaces and the lime signal on the dark sidebar. */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--forest, #113829);
+  outline-offset: 2px;
+}
+
+.sidebar a:focus-visible,
+.sidebar button:focus-visible,
+.sidebar [tabindex]:focus-visible {
+  outline-color: var(--lime, #d2f34c);
+}
+
+.resource-modal:focus-visible,
+.resource-drawer:focus-visible,
+.overview-modal:focus-visible {
+  outline: none;
+}
+

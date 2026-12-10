@@ -188,6 +188,20 @@ describe('InstitutionAdminOverview', () => {
     })
   })
 
+  it('drills from KPIs and campus rows into filtered workspaces', async () => {
+    const { onNavigate } = setup()
+
+    await screen.findByText('Hall A')
+    await userEvent.click(screen.getByRole('button', { name: /Pending approvals/ }))
+    expect(onNavigate).toHaveBeenCalledWith('bookings', { status: 'pending' })
+
+    await userEvent.click(screen.getByRole('button', { name: /Active maintenance/ }))
+    expect(onNavigate).toHaveBeenCalledWith('maintenance', { status: 'scheduled' })
+
+    await userEvent.click(screen.getByRole('button', { name: /Main Campus/ }))
+    expect(onNavigate).toHaveBeenCalledWith('resources', { campus_id: 'campus-1' })
+  })
+
   it('shows an inline error with retry when a widget fails', async () => {
     setup({ overviewError: { response: { data: { detail: 'Analytics is unavailable.' }, status: 503 } } })
 

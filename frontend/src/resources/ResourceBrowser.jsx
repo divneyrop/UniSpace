@@ -681,6 +681,7 @@ export default function ResourceBrowser({
       {detailId && (
         <ResourceDetailDrawer
           canManage={canManage}
+          campuses={catalogs.campuses}
           onClose={() => setDetailId('')}
           onEdit={(resource) => {
             setDetailId('')

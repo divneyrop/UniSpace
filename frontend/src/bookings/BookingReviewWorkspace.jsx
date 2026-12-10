@@ -53,7 +53,7 @@ function BookingStatus({ status }) {
   )
 }
 
-export default function BookingReviewWorkspace({ institutionId, role }) {
+export default function BookingReviewWorkspace({ initialParams = {}, institutionId, role }) {
   const canReview = role === 'institution_admin' || role === 'campus_manager'
   const [catalogRevision, setCatalogRevision] = useState(0)
   const [listRevision, setListRevision] = useState(0)
@@ -65,20 +65,20 @@ export default function BookingReviewWorkspace({ institutionId, role }) {
   const [count, setCount] = useState(0)
   const [page, setPage] = useState(1)
   const [draftFilters, setDraftFilters] = useState({
-    campus_id: '',
+    campus_id: initialParams.campus_id ?? '',
     resource_id: '',
     search: '',
     ordering: '-start_at',
   })
   const [filters, setFilters] = useState({
-    campus_id: '',
+    campus_id: initialParams.campus_id ?? '',
     resource_id: '',
     search: '',
     ordering: '-start_at',
   })
   const [listLoading, setListLoading] = useState(true)
   const [listError, setListError] = useState('')
-  const [selectedId, setSelectedId] = useState(null)
+  const [selectedId, setSelectedId] = useState(initialParams.booking ?? null)
   const [selectedBooking, setSelectedBooking] = useState(null)
   const [detailLoading, setDetailLoading] = useState(false)
   const [detailError, setDetailError] = useState('')

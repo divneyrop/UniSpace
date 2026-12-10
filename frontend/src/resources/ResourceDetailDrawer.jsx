@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
 import api from '../api/client.js'
+import { useDialogA11y } from '../hooks/useDialogA11y.js'
 import { campusLocalInputToIso, hasConfiguredTimezone } from '../utils/campusTime.js'
 import { resourceErrorMessage } from './errors.js'
 
 export default function ResourceDetailDrawer({
   canManage,
+  campuses = [],
   onClose,
   onEdit,
   onOpenInstitutionSettings,
@@ -14,6 +16,7 @@ export default function ResourceDetailDrawer({
   resourceId,
   statusBusy,
 }) {
+  const dialogRef = useDialogA11y(onClose)
   const [state, setState] = useState({ id: '', loading: true, error: '', data: null })
   const [slot, setSlot] = useState({ from: '', to: '' })
   const [slotError, setSlotError] = useState('')
@@ -42,8 +45,12 @@ export default function ResourceDetailDrawer({
 
   const resource = state.id === resourceId ? state.data : null
   const loading = state.id !== resourceId && !state.error
-  const timezone = resource?.building?.campus?.timezone
-  const hasTimezone = hasConfiguredTimezone(resource?.building?.campus)
+  // The resource payload nests the campus without its time zone, so resolve it
+  // from the campus catalog. Never guess or fall back to the browser zone.
+  const campusId = resource?.building?.campus?.id
+  const campus = campuses.find((item) => item.id === campusId) ?? resource?.building?.campus
+  const timezone = campus?.timezone
+  const hasTimezone = hasConfiguredTimezone(campus)
 
   async function checkAvailability(event) {
     event.preventDefault()
@@ -86,9 +93,34 @@ export default function ResourceDetailDrawer({
     }
   }
 
+  function requestBooking() {
+    const prefill = { resource: resourceId }
+    if (slot.from && slot.to && hasTimezone) {
+      try {
+        prefill.start_at = campusLocalInputToIso(slot.from, timezone)
+        prefill.end_at = campusLocalInputToIso(slot.to, timezone)
+      } catch {
+        // Keep the resource; the user can pick the time in the booking form.
+      }
+    }
+    onRequestBooking(prefill)
+  }
+
   return (
-    <div className="resource-drawer-backdrop">
-      <aside aria-labelledby="resource-drawer-title" className="resource-drawer" role="dialog">
+    <div
+      className="resource-drawer-backdrop"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose()
+      }}
+    >
+      <aside
+        aria-labelledby="resource-drawer-title"
+        aria-modal="true"
+        className="resource-drawer"
+        ref={dialogRef}
+        role="dialog"
+        tabIndex={-1}
+      >
         <div className="resource-drawer-heading">
           <span className="visually-hidden" id="resource-drawer-title">Resource details</span>
           <button aria-label="Close resource details" className="resource-modal-close" onClick={onClose} type="button">
@@ -161,7 +193,7 @@ export default function ResourceDetailDrawer({
                   </button>
                 </>
               )}
-              <button className="btn btn-outline-secondary btn-sm" onClick={onRequestBooking} type="button">
+              <button className="btn btn-outline-secondary btn-sm" onClick={requestBooking} type="button">
                 Request booking
               </button>
             </div>
@@ -171,7 +203,7 @@ export default function ResourceDetailDrawer({
               {!hasTimezone ? (
                 <div className="resource-timezone-notice" role="status">
                   <span>
-                    <strong>{resource.building?.campus?.name} needs a time zone.</strong>
+                    <strong>{campus?.name ?? 'This campus'} needs a time zone.</strong>
                     {' '}Local times cannot be checked until an Institution Admin sets it.
                   </span>
                   {onOpenInstitutionSettings && (
