@@ -496,7 +496,13 @@ function Workspace() {
               role={role}
             />
           ) : activeView === 'resources' ? (
-            <ResourceBrowser institutionId={activeInstitutionId} onOpenInstitutionSettings={() => navigateTo('institution')} role={role} />
+            <ResourceBrowser
+              institutionId={activeInstitutionId}
+              onOpenInstitutionSettings={() => navigateTo('institution')}
+              onOpenMaintenance={() => navigateTo('maintenance')}
+              onRequestBooking={() => navigateTo('bookings')}
+              role={role}
+            />
           ) : activeView === 'maintenance' ? (
             <MaintenanceWorkspace
               key={`${activeInstitutionId}:${role}`}
