@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import api from '../api/client.js'
+import { rateLimitMessage } from '../api/rateLimit.js'
 import { canManageInstitutionCatalog, roleLabels } from '../auth/roles.js'
 import AccessNotice from '../shell/AccessNotice.jsx'
 
@@ -31,6 +32,9 @@ function errorMessage(error) {
   }
   if (error.response?.status === 404) {
     return 'This membership is no longer available in the active institution.'
+  }
+  if (error.response?.status === 429) {
+    return rateLimitMessage(error)
   }
   if (!error.response) return 'Could not reach UniSpace. Check your connection and try again.'
   return 'Could not complete the membership request. Please try again.'
@@ -161,6 +165,19 @@ export default function MembershipAdministrationWorkspace({
     setFilters({ search: searchDraft.trim(), role: roleDraft, status: statusDraft })
   }
 
+  function clearFilters() {
+    setSearchDraft('')
+    setRoleDraft('')
+    setStatusDraft('')
+    setFilters({ search: '', role: '', status: '' })
+    setPage(1)
+    setSelectedId('')
+    setSelectedMembership(null)
+    setListLoading(true)
+    setListError('')
+    setListRevision((value) => value + 1)
+  }
+
   function selectMembership(membership) {
     if (selectedId === membership.id) {
       setDetailLoading(true)
@@ -248,6 +265,7 @@ export default function MembershipAdministrationWorkspace({
         Review institutional access, update member roles, and suspend or restore access.
       </p>
 
+      <div className="membership-layout">
       <section className="membership-panel card" aria-labelledby="membership-directory-title">
         <div className="membership-panel-heading">
           <div>
@@ -284,6 +302,7 @@ export default function MembershipAdministrationWorkspace({
             </select>
           </label>
           <button className="btn btn-outline-secondary align-self-end" type="submit">Apply filters</button>
+          <button className="btn btn-outline-secondary align-self-end" onClick={clearFilters} type="button">Clear filters</button>
         </form>
 
         {listError && <div className="alert alert-danger" role="alert">{listError}<button className="btn btn-sm btn-outline-danger ms-3" onClick={retryList} type="button">Try again</button></div>}
@@ -307,7 +326,10 @@ export default function MembershipAdministrationWorkspace({
             </table>
           </div>
         ) : (
-          <p className="notice mb-0">No memberships match these filters.</p>
+          <div className="membership-empty">
+            <p className="notice mb-0">No memberships match these filters.</p>
+            <button className="btn btn-outline-secondary btn-sm" onClick={clearFilters} type="button">Clear filters</button>
+          </div>
         )}
 
         {!listLoading && count > 20 && (
@@ -319,6 +341,13 @@ export default function MembershipAdministrationWorkspace({
         )}
       </section>
 
+      {!selectedId && (
+        <section className="membership-panel membership-detail card membership-detail-empty" aria-labelledby="membership-detail-empty-title">
+          <span className="summary-label">Membership record</span>
+          <h2 id="membership-detail-empty-title">Select a member</h2>
+          <p className="notice mb-0">Choose a member from the directory to inspect details and activity.</p>
+        </section>
+      )}
       {selectedId && (
         <section className="membership-panel membership-detail card" aria-labelledby="membership-detail-title">
           {detailLoading ? (
@@ -357,11 +386,18 @@ export default function MembershipAdministrationWorkspace({
                     {roles.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                   </select>
                   <button className="btn btn-primary" disabled={actionBusy || selectedRole === selectedMembership.role} type="submit">Save role</button>
+                  <small className="membership-role-help">
+                    {selectedRole === 'campus_manager'
+                      ? 'Campus assignments control this member\'s campus scope.'
+                      : selectedMembership.role === 'campus_manager' && selectedRole !== 'campus_manager'
+                        ? 'Changing away from Campus Manager removes their campus assignments in the same transaction.'
+                        : ''}
+                  </small>
                 </form>
                 {selectedMembership.status === 'active' ? (
-                  <button className="btn btn-outline-danger" disabled={actionBusy} onClick={() => changeStatus('suspend')} type="button">Suspend access</button>
+                  <button className="btn btn-outline-danger" disabled={actionBusy || selectedIsSelf} onClick={() => changeStatus('suspend')} type="button">Suspend access</button>
                 ) : selectedMembership.status === 'suspended' ? (
-                  <button className="btn btn-outline-secondary" disabled={actionBusy} onClick={() => changeStatus('reactivate')} type="button">Reactivate access</button>
+                  <button className="btn btn-outline-secondary" disabled={actionBusy || selectedIsSelf} onClick={() => changeStatus('reactivate')} type="button">Reactivate access</button>
                 ) : (
                   <p className="membership-invited-note">This member must accept their invitation before their access status can change.</p>
                 )}
@@ -387,6 +423,7 @@ export default function MembershipAdministrationWorkspace({
           ) : null}
         </section>
       )}
+      </div>
     </section>
   )
 }
