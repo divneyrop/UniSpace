@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import api from '../api/client.js'
 import { campusLocalInputToIso, hasConfiguredTimezone } from '../utils/campusTime.js'
+import { buildResourceRoute, readResourceRoute, resourceOrderings } from './resourceRoute.js'
 import CatalogPanel from './CatalogPanel.jsx'
 import HierarchyPanel from './HierarchyPanel.jsx'
 import ResourceDetailDrawer from './ResourceDetailDrawer.jsx'
@@ -43,15 +44,23 @@ const tabs = [
 ]
 
 export default function ResourceBrowser({
+  initialParams = {},
   institutionId,
   onOpenInstitutionSettings,
   onOpenMaintenance,
   onRequestBooking,
+  onRouteChange,
   role,
 }) {
   const canManage = role === 'institution_admin' || role === 'campus_manager'
   const isAdmin = role === 'institution_admin'
-  const [activeTab, setActiveTab] = useState('resources')
+  // The link is read once on mount. Later changes flow the other way: the
+  // workspace state is written back to the URL so a copied link reproduces it.
+  const [initialRoute] = useState(() => readResourceRoute(initialParams))
+  const [routeNotice, setRouteNotice] = useState(
+    initialRoute.dropped ? 'Some filters in this link were not valid and have been ignored.' : '',
+  )
+  const [activeTab, setActiveTab] = useState(initialRoute.tab)
   const [catalogState, setCatalogState] = useState({
     institutionId: null,
     revision: -1,
@@ -59,16 +68,17 @@ export default function ResourceBrowser({
   })
   const [catalogErrorState, setCatalogErrorState] = useState({ institutionId: null, revision: -1, message: '' })
   const [revision, setRevision] = useState(0)
-  const [draftFilters, setDraftFilters] = useState(defaultFilters)
-  const [filters, setFilters] = useState(defaultFilters)
-  const [searchText, setSearchText] = useState('')
-  const [page, setPage] = useState(1)
+  const [draftFilters, setDraftFilters] = useState(initialRoute.filters)
+  const [filters, setFilters] = useState(initialRoute.filters)
+  const [searchText, setSearchText] = useState(initialRoute.filters.search)
+  const [ordering, setOrdering] = useState(initialRoute.ordering)
+  const [page, setPage] = useState(initialRoute.page)
   const [list, setList] = useState({ key: '', loading: true, error: '', rows: [], count: 0 })
   const [filterError, setFilterError] = useState('')
   const [notice, setNotice] = useState('')
   const [actionError, setActionError] = useState('')
   const [statusBusy, setStatusBusy] = useState(false)
-  const [detailId, setDetailId] = useState('')
+  const [detailId, setDetailId] = useState(initialRoute.resourceId)
   const [formState, setFormState] = useState(null)
 
   const catalogs = catalogState.institutionId === institutionId
@@ -86,7 +96,7 @@ export default function ResourceBrowser({
 
   const campus = catalogs.campuses.find((item) => item.id === draftFilters.campus_id)
   const timezone = hasConfiguredTimezone(campus) ? campus.timezone : ''
-  const listKey = JSON.stringify({ institutionId, page, revision, filters })
+  const listKey = JSON.stringify({ institutionId, page, revision, filters, ordering })
   const resources = list.key === listKey ? list.rows : []
   const totalCount = list.key === listKey ? list.count : 0
   const resourceError = list.key === listKey ? list.error : ''
@@ -127,6 +137,7 @@ export default function ResourceBrowser({
     for (const [key, value] of Object.entries(filters)) {
       if (value !== '') params[key] = value
     }
+    if (ordering) params.ordering = ordering
     if (!canManage) params.status = 'active'
     api.get('resources/', { params }).then(({ data }) => {
       if (!current) return
@@ -149,7 +160,7 @@ export default function ResourceBrowser({
       }
     })
     return () => { current = false }
-  }, [canManage, filters, institutionId, listKey, page])
+  }, [canManage, filters, institutionId, listKey, ordering, page])
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -158,6 +169,20 @@ export default function ResourceBrowser({
     }, 350)
     return () => clearTimeout(timer)
   }, [searchText])
+
+  const routeSyncRef = useRef(onRouteChange)
+  useEffect(() => {
+    routeSyncRef.current = onRouteChange
+  }, [onRouteChange])
+  useEffect(() => {
+    routeSyncRef.current?.(buildResourceRoute({
+      filters,
+      ordering,
+      page,
+      resourceId: detailId,
+      tab: activeTab,
+    }))
+  }, [activeTab, detailId, filters, ordering, page])
 
   function updateDraft(event) {
     const { name, value } = event.target
@@ -231,6 +256,7 @@ export default function ResourceBrowser({
     setFilters(defaultFilters)
     setSearchText('')
     setFilterError('')
+    setOrdering('')
     setPage(1)
   }
 
@@ -464,6 +490,14 @@ export default function ResourceBrowser({
             )}
           </form>
 
+          {routeNotice && (
+            <p className="notice" role="status">
+              {routeNotice}{' '}
+              <button className="text-button" onClick={() => setRouteNotice('')} type="button">
+                Dismiss
+              </button>
+            </p>
+          )}
           {filterError && <p className="notice error-notice" role="alert">{filterError}</p>}
           {actionError && <p className="notice error-notice" role="alert">{actionError}</p>}
           {notice && <p className="notice success-notice" role="status">{notice}</p>}
@@ -536,11 +570,32 @@ export default function ResourceBrowser({
               <div className="resource-results-heading">
                 <div>
                   <h2>Spaces</h2>
-                  <p>{totalCount} {totalCount === 1 ? 'resource' : 'resources'} in scope</p>
+                  <p>
+                    Showing {resources.length} of {totalCount}{' '}
+                    {totalCount === 1 ? 'resource' : 'resources'} in scope
+                  </p>
                 </div>
-                {filters.available_from && (
-                  <span className="badge-status is-info">Availability snapshot</span>
-                )}
+                <div className="resource-results-tools">
+                  <label className="resource-sort">
+                    Sort by
+                    <select
+                      className="form-select form-select-sm"
+                      onChange={(event) => {
+                        setOrdering(event.target.value)
+                        setPage(1)
+                      }}
+                      value={ordering}
+                    >
+                      <option value="">Default order</option>
+                      {resourceOrderings.map((option) => (
+                        <option key={option.value} value={option.value}>{option.label}</option>
+                      ))}
+                    </select>
+                  </label>
+                  {filters.available_from && (
+                    <span className="badge-status is-info">Availability snapshot</span>
+                  )}
+                </div>
               </div>
 
               <div className="resource-card-grid" aria-live="polite">

@@ -1,4 +1,11 @@
 import axios from 'axios'
+import {
+  clearStoredSession,
+  readStoredInstitutionId,
+  readStoredTokens,
+  writeStoredInstitutionId,
+  writeStoredTokens,
+} from '../auth/sessionStore.js'
 
 const baseURL =
   import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api/v1'
@@ -10,9 +17,9 @@ const api = axios.create({
 
 const refreshApi = axios.create({ baseURL: api.defaults.baseURL })
 
-let authTokens = null
+let authTokens = readStoredTokens()
 let refreshRequest = null
-let activeInstitutionId = null
+let activeInstitutionId = readStoredInstitutionId()
 let onSessionExpired = () => {}
 
 export function getAuthTokens() {
@@ -21,14 +28,17 @@ export function getAuthTokens() {
 
 export function setAuthTokens(tokens) {
   authTokens = tokens
+  writeStoredTokens(tokens)
 }
 
 export function clearAuthTokens() {
   authTokens = null
+  clearStoredSession()
 }
 
 export function setActiveInstitutionContext(institutionId) {
   activeInstitutionId = institutionId
+  writeStoredInstitutionId(institutionId)
 }
 
 export function setSessionExpiredHandler(handler) {
@@ -78,6 +88,7 @@ api.interceptors.response.use(
               access: data.access,
               refresh: data.refresh ?? authTokens.refresh,
             }
+            writeStoredTokens(authTokens)
             return authTokens.access
           })
           .finally(() => {

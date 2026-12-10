@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { useAuth } from './auth/useAuth.js'
 import InvitationAcceptance from './invitations/InvitationAcceptance.jsx'
 import InvitationManagementPanel from './invitations/InvitationManagementPanel.jsx'
@@ -13,7 +13,11 @@ import MembershipAdministrationWorkspace from './memberships/MembershipAdministr
 import { PasswordResetConfirmPage, PasswordResetRequestForm } from './auth/PasswordResetForms.jsx'
 import InstitutionLanding from './auth/InstitutionLanding.jsx'
 import InstitutionAdminOverview from './overview/InstitutionAdminOverview.jsx'
+import CampusManagerOverview from './overview/CampusManagerOverview.jsx'
+import PersonalOverview from './overview/PersonalOverview.jsx'
 import InstitutionSwitcher from './shell/InstitutionSwitcher.jsx'
+import { writeRoute } from './shell/routeState.js'
+import { useRoute } from './shell/useRoute.js'
 import NotificationBell from './shell/NotificationBell.jsx'
 import SessionMenu from './shell/SessionMenu.jsx'
 import api from './api/client.js'
@@ -238,7 +242,7 @@ function LoginForm() {
 
 function Workspace() {
   const { activeInstitutionId, error, logout, selectInstitution, user } = useAuth()
-  const [activeView, setActiveView] = useState('overview')
+  const route = useRoute()
   const [isLoggingOut, setIsLoggingOut] = useState(false)
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false)
   const [openingInstitutionId, setOpeningInstitutionId] = useState(null)
@@ -258,11 +262,24 @@ function Workspace() {
   const role = activeMembership?.role
   const navigationGroups = navigationGroupsByRole[role] ?? []
   const navigation = navigationGroups.flatMap((group) => group.items)
-  const selectedNavigationItem = navigation.find((item) => item.id === activeView)
+  const allowedViewKey = [...navigation.map((item) => item.id), 'notifications'].join('|')
+  const allowedViews = useMemo(() => new Set(allowedViewKey.split('|')), [allowedViewKey])
+  const activeView = route.view && allowedViews.has(route.view) ? route.view : 'overview'
+  const unknownView = role && route.view && !allowedViews.has(route.view) ? route.view : ''
+
+  useEffect(() => {
+    // Wait until a role is known: a deep link must survive sign-in and the
+    // institution landing screen instead of being rewritten too early.
+    if (role && !route.view) writeRoute('overview', {}, { replace: true })
+  }, [role, route.view])
+
+  const syncResourceRoute = useCallback((params) => {
+    writeRoute('resources', params, { replace: true })
+  }, [])
 
   async function handleInstitutionChange(institutionId) {
     setIsSwitchingInstitution(true)
-    setActiveView('overview')
+    writeRoute('overview', {})
     setDismissedShellError('')
     try {
       await selectInstitution(institutionId)
@@ -274,12 +291,12 @@ function Workspace() {
   async function openInstitution(institutionId) {
     setOpeningInstitutionId(institutionId)
     const selected = await selectInstitution(institutionId)
-    if (selected) setActiveView('overview')
+    if (selected) writeRoute('overview', {})
     setOpeningInstitutionId(null)
   }
 
-  function navigateTo(view) {
-    setActiveView(view)
+  function navigateTo(view, params = {}) {
+    writeRoute(view, params)
     setIsMobileNavOpen(false)
   }
 
@@ -476,7 +493,19 @@ function Workspace() {
             </div>
           )}
 
-          {activeView === 'bookings' && (role === 'lecturer' || role === 'student') ? (
+          {unknownView ? (
+            <>
+              <p className="eyebrow">Not available</p>
+              <h1>This section is not open to you</h1>
+              <p className="content-intro">
+                “{unknownView}” is not part of your role in this institution. A link may be old,
+                or it may belong to another role.
+              </p>
+              <button className="btn btn-primary" onClick={() => navigateTo('overview')} type="button">
+                Go to my overview
+              </button>
+            </>
+          ) : activeView === 'bookings' && (role === 'lecturer' || role === 'student') ? (
             <BookingWorkspace
               key={'booking:' + activeInstitutionId + ':' + role}
               institutionId={activeInstitutionId}
@@ -497,10 +526,12 @@ function Workspace() {
             />
           ) : activeView === 'resources' ? (
             <ResourceBrowser
+              initialParams={route.params}
               institutionId={activeInstitutionId}
               onOpenInstitutionSettings={() => navigateTo('institution')}
               onOpenMaintenance={() => navigateTo('maintenance')}
-              onRequestBooking={() => navigateTo('bookings')}
+              onRequestBooking={(prefill) => navigateTo('bookings', prefill)}
+              onRouteChange={syncResourceRoute}
               role={role}
             />
           ) : activeView === 'maintenance' ? (
@@ -536,44 +567,37 @@ function Workspace() {
               key={`overview:${activeInstitutionId}`}
               onNavigate={navigateTo}
             />
+          ) : activeView === 'overview' && role === 'campus_manager' && activeInstitutionId ? (
+            <CampusManagerOverview
+              campusAssignments={activeMembership?.campus_assignments ?? []}
+              firstName={user.first_name || user.email}
+              institutionId={activeInstitutionId}
+              institutionName={activeMembership?.institution.name ?? ''}
+              key={`overview:${activeInstitutionId}`}
+              onNavigate={navigateTo}
+            />
+          ) : activeView === 'overview' && activeInstitutionId ? (
+            <PersonalOverview
+              firstName={user.first_name || user.email}
+              institutionId={activeInstitutionId}
+              key={`overview:${activeInstitutionId}`}
+              onNavigate={navigateTo}
+              role={role}
+            />
           ) : activeView === 'overview' ? (
             <>
-              <div className="workspace-welcome">
-                <div>
-                  <p className="wayfinding-kicker">Your campus, in view</p>
-                  <h1>Welcome, {user.first_name || user.email}</h1>
-                  <p className="content-intro">
-                    Find a room, keep track of your plans, and see what needs your attention.
-                  </p>
-                </div>
-                {activeMembership && (
-                  <button
-                    className="welcome-action"
-                    onClick={() => navigateTo('resources')}
-                    type="button"
-                  >
-                    {role === 'student' || role === 'lecturer' ? 'Browse spaces' : 'View campus resources'}
-                  </button>
-                )}
+              <p className="eyebrow">Workspace</p>
+              <h1>Overview</h1>
+              <div className="notice">
+                {activeMemberships.length
+                  ? 'Select an active institution to load your role-specific overview.'
+                  : 'Your account does not have an active institution membership.'}
               </div>
-              {activeMembership ? (
-                <div className="summary-card card">
-                  <span className="summary-label">Active institution</span>
-                  <strong>{activeMembership.institution.name}</strong>
-                  <span>{roleLabels[role] ?? role}</span>
-                </div>
-              ) : (
-                <div className="notice">
-                  {activeMemberships.length
-                    ? 'Select an active institution to load your role-specific workspace.'
-                    : 'Your account does not have an active institution membership.'}
-                </div>
-              )}
             </>
           ) : (
             <>
               <p className="eyebrow">Role-aware navigation</p>
-              <h1>{selectedNavigationItem?.label}</h1>
+              <h1>{navigation.find((item) => item.id === activeView)?.label}</h1>
               <p className="content-intro">
                 This section is still being connected.
               </p>
@@ -586,7 +610,7 @@ function Workspace() {
 }
 
 function App() {
-  const { user } = useAuth()
+  const { isRestoring, user } = useAuth()
   const [publicAuthRoute, setPublicAuthRoute] = useState(
     () => readPublicAuthRoute(window.location.hash),
   )
@@ -615,6 +639,17 @@ function App() {
   }
   if (publicAuthRoute.type === 'reset') {
     return <PasswordResetConfirmPage onBack={continueToSignIn} />
+  }
+  if (isRestoring) {
+    return (
+      <main className="login-page">
+        <section className="login-card" aria-live="polite">
+          <p className="eyebrow">UniSpace</p>
+          <h1>Restoring your session</h1>
+          <p className="login-intro">Loading your institution and role. This takes a moment.</p>
+        </section>
+      </main>
+    )
   }
   return user ? <Workspace /> : <LoginForm />
 }
