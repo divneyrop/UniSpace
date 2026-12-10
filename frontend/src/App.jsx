@@ -282,6 +282,9 @@ function Workspace() {
   const syncResourceRoute = useCallback((params) => {
     writeRoute('resources', params, { replace: true })
   }, [])
+  const syncNotificationRoute = useCallback((params) => {
+    writeRoute('notifications', params, { replace: true })
+  }, [])
 
   async function handleInstitutionChange(institutionId) {
     setIsSwitchingInstitution(true)
@@ -532,7 +535,9 @@ function Workspace() {
             />
           ) : activeView === 'notifications' ? (
             <NotificationCenter
+              initialParams={route.params}
               onOpenBookings={(bookingId) => navigateTo('bookings', bookingId ? { booking: bookingId } : {})}
+              onRouteChange={syncNotificationRoute}
               onUnreadCountChange={setUnreadCount}
             />
           ) : activeView === 'analytics' ? (
