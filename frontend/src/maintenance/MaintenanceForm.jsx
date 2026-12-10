@@ -54,7 +54,7 @@ export default function MaintenanceForm({
     }
     if (!selectedCampus || !hasConfiguredTimezone(selectedCampus)) {
       setFormError(
-        'This campus does not have a configured timezone. Ask an Institution Admin to configure it before scheduling maintenance.',
+        'This campus does not have a configured timezone. Ask an Institution Admin to set it in Institution settings before scheduling maintenance.',
       )
       return
     }

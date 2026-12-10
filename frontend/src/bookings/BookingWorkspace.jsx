@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import api from '../api/client.js'
 import { campusLocalInputToIso, formatCampusDateTime, formatCampusDateTimeInput } from '../utils/campusTime.js'
 
@@ -43,7 +43,7 @@ function Status({ value }) {
   return <span className={'booking-status booking-status-' + value}>{labels[value] ?? value}</span>
 }
 
-export default function BookingWorkspace({ institutionId }) {
+export default function BookingWorkspace({ initialParams = {}, institutionId }) {
   const [revision, setRevision] = useState(0)
   const [catalog, setCatalog] = useState({ resources: [], buildings: [], campuses: [] })
   const [catalogLoading, setCatalogLoading] = useState(true)
@@ -56,7 +56,13 @@ export default function BookingWorkspace({ institutionId }) {
   const [listError, setListError] = useState('')
   const [selected, setSelected] = useState(null)
   const [editing, setEditing] = useState(false)
-  const [resourceId, setResourceId] = useState('')
+  const launchResource = initialParams.resource ?? ''
+  const launchStart = initialParams.start_at ?? ''
+  const launchEnd = initialParams.end_at ?? ''
+  const launchBooking = initialParams.booking ?? ''
+  const [resourceId, setResourceId] = useState(launchResource)
+  const prefillRef = useRef(false)
+  const bookingPrefillRef = useRef(false)
   const [start, setStart] = useState('')
   const [end, setEnd] = useState('')
   const [purpose, setPurpose] = useState('')
@@ -87,13 +93,32 @@ export default function BookingWorkspace({ institutionId }) {
       setCatalog({ resources: items, buildings: nextBuildings, campuses: nextCampuses })
       setCatalogError('')
       setCatalogLoading(false)
+      if (!prefillRef.current) {
+        prefillRef.current = true
+        const requested = items.find((item) => item.id === launchResource)
+        if (!requested && launchResource) setResourceId('')
+        if (requested) {
+          const itemBuildings = new Map(nextBuildings.map((item) => [item.id, item]))
+          const itemCampuses = new Map(nextCampuses.map((item) => [item.id, item]))
+          const itemLocation = locationFor(requested, itemBuildings, itemCampuses)
+          if (launchStart) {
+            setStart(formatCampusDateTimeInput(launchStart, itemLocation.timezone))
+          }
+          if (launchEnd) {
+            setEnd(formatCampusDateTimeInput(launchEnd, itemLocation.timezone))
+          }
+          setNotice(
+            'Resource and time filled from your resource check. Check availability before you submit.',
+          )
+        }
+      }
     }).catch((error) => {
       if (!current) return
       setCatalogError(messageFor(error))
       setCatalogLoading(false)
     })
     return () => { current = false }
-  }, [institutionId, revision])
+  }, [institutionId, launchEnd, launchResource, launchStart, revision])
 
   useEffect(() => {
     let current = true
@@ -106,13 +131,18 @@ export default function BookingWorkspace({ institutionId }) {
       setCount(data.count ?? rows.length)
       setListError('')
       setListLoading(false)
+      if (launchBooking && !bookingPrefillRef.current) {
+        bookingPrefillRef.current = true
+        const requested = rows.find((row) => row.id === launchBooking)
+        if (requested) setSelected(requested)
+      }
     }).catch((error) => {
       if (!current) return
       setListError(messageFor(error))
       setListLoading(false)
     })
     return () => { current = false }
-  }, [institutionId, page, revision, status])
+  }, [institutionId, launchBooking, page, revision, status])
 
   useEffect(() => {
     if (!selected?.id) return undefined
@@ -280,7 +310,7 @@ export default function BookingWorkspace({ institutionId }) {
                   })}
                 </select>
               </label>
-              {resource && <p className="booking-timezone-note">{location.timezone ? 'Times shown in ' + location.timezone + '.' : 'Bookings are unavailable because this campus has no configured timezone.'}</p>}
+              {resource && <p className="booking-timezone-note">{location.timezone ? 'Times shown in ' + location.timezone + '.' : 'Bookings are unavailable because this campus has no configured timezone. An Institution Admin can set it in Institution settings.'}</p>}
               <div className="booking-time-grid">
                 <label className="form-label">Start time<input className="form-control" disabled={!location.timezone} required type="datetime-local" value={start} onChange={(event) => { setStart(event.target.value); setAvailable(false) }} /></label>
                 <label className="form-label">End time<input className="form-control" disabled={!location.timezone} required type="datetime-local" value={end} onChange={(event) => { setEnd(event.target.value); setAvailable(false) }} /></label>

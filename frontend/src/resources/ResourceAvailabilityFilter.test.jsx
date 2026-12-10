@@ -8,7 +8,6 @@ const mockApi = vi.hoisted(() => ({
 }))
 
 vi.mock('../api/client.js', () => ({ default: mockApi }))
-vi.mock('./ResourceManagementPanel.jsx', () => ({ default: () => null }))
 
 function mockCatalogResponses() {
   mockApi.get.mockImplementation(async (endpoint) => {

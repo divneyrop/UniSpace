@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import api from '../api/client.js'
+import { canManageCampusResources } from '../auth/roles.js'
+import AccessNotice from '../shell/AccessNotice.jsx'
 import {
   campusDateBoundaryToIso,
   formatCampusDateTime,
@@ -38,8 +40,12 @@ async function getAll(endpoint, params) {
   return results
 }
 
-export default function MaintenanceWorkspace({ institutionId, role }) {
-  const canManage = role === 'institution_admin' || role === 'campus_manager'
+export default function MaintenanceWorkspace({
+  initialParams = {},
+  institutionId,
+  role,
+}) {
+  const canManage = canManageCampusResources(role)
   const [catalogs, setCatalogs] = useState({
     campuses: [],
     buildings: [],
@@ -48,8 +54,13 @@ export default function MaintenanceWorkspace({ institutionId, role }) {
   const [catalogError, setCatalogError] = useState('')
   const [catalogLoading, setCatalogLoading] = useState(true)
 
-  const [draftFilters, setDraftFilters] = useState(defaultFilters)
-  const [filters, setFilters] = useState(defaultFilters)
+  const initialFilters = {
+    ...defaultFilters,
+    campus_id: initialParams.campus_id ?? '',
+    status: initialParams.status ?? '',
+  }
+  const [draftFilters, setDraftFilters] = useState(initialFilters)
+  const [filters, setFilters] = useState(initialFilters)
   const [page, setPage] = useState(1)
   const [revision, setRevision] = useState(0)
 
@@ -58,7 +69,7 @@ export default function MaintenanceWorkspace({ institutionId, role }) {
   const [listError, setListError] = useState('')
   const [listLoading, setListLoading] = useState(true)
 
-  const [selectedId, setSelectedId] = useState(null)
+  const [selectedId, setSelectedId] = useState(initialParams.record ?? initialParams.booking ?? null)
   const [detailRecord, setDetailRecord] = useState(null)
   const [detailError, setDetailError] = useState('')
   const [detailLoading, setDetailLoading] = useState(false)
@@ -184,14 +195,11 @@ export default function MaintenanceWorkspace({ institutionId, role }) {
 
   if (!canManage) {
     return (
-      <section className="maintenance-workspace">
-        <p className="eyebrow">Maintenance</p>
-        <h1>Maintenance access restricted</h1>
-        <div className="alert alert-warning" role="alert">
-          Only Institution Admins and assigned Campus Managers can view or manage
-          resource maintenance.
-        </div>
-      </section>
+      <AccessNotice
+        eyebrow="Operations"
+        message="Only Institution Admins and assigned Campus Managers can view or manage resource maintenance."
+        title="Maintenance access restricted"
+      />
     )
   }
 

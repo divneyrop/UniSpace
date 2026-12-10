@@ -1,18 +1,21 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import api from '../api/client.js'
+import { canManageCampusResources, roleLabel } from '../auth/roles.js'
+import AccessNotice from '../shell/AccessNotice.jsx'
 
-const roleOptions = {
-  institution_admin: [
-    ['institution_admin', 'Institution Admin'],
-    ['campus_manager', 'Campus Manager'],
-    ['lecturer', 'Lecturer'],
-    ['student', 'Student'],
-  ],
-  campus_manager: [
-    ['lecturer', 'Lecturer'],
-    ['student', 'Student'],
-  ],
+// A Campus Manager may invite Lecturers and Students, and only to campuses
+// they are assigned to. The backend enforces the same rule.
+const invitationRoles = {
+  institution_admin: ['institution_admin', 'campus_manager', 'lecturer', 'student'],
+  campus_manager: ['lecturer', 'student'],
 }
+
+const roleOptions = Object.fromEntries(
+  Object.entries(invitationRoles).map(([role, values]) => [
+    role,
+    values.map((value) => [value, roleLabel(value)]),
+  ]),
+)
 
 function getErrorMessage(error) {
   const detail = error.response?.data?.detail
@@ -49,6 +52,84 @@ function deliveryStatusLabel(status) {
   if (status === 'pending') return 'Email pending'
   if (status === 'failed') return 'Email failed — resend to issue a fresh link'
   return 'Email status unavailable'
+}
+
+function CampusSelector({ campuses, id, label, onChange, required, value }) {
+  const [open, setOpen] = useState(false)
+  const [announcement, setAnnouncement] = useState('')
+  const buttonRef = useRef(null)
+  const listRef = useRef(null)
+
+  useEffect(() => {
+    if (!open) return undefined
+    function closeOnEscape(event) {
+      if (event.key === 'Escape') {
+        setOpen(false)
+        buttonRef.current?.focus()
+      }
+    }
+    document.addEventListener('keydown', closeOnEscape)
+    listRef.current?.focus()
+    return () => document.removeEventListener('keydown', closeOnEscape)
+  }, [open])
+
+  function toggleCampus(campusId) {
+    const next = value.includes(campusId)
+      ? value.filter((item) => item !== campusId)
+      : [...value, campusId]
+    onChange(next)
+    setAnnouncement(`${next.length} campus${next.length === 1 ? '' : 'es'} selected`)
+  }
+
+  return (
+    <div className="campus-selector" aria-labelledby={`${id}-label`}>
+      <span className="campus-selector-label" id={`${id}-label`}>{label}</span>
+      <button
+        aria-expanded={open}
+        aria-haspopup="listbox"
+        className="campus-selector-button"
+        onClick={() => setOpen((current) => !current)}
+        ref={buttonRef}
+        type="button"
+      >
+        {value.length} selected
+      </button>
+      <span aria-live="polite" className="campus-selector-live" role="status">
+        {announcement}
+      </span>
+      {open && (
+        <ul
+          aria-label={label}
+          aria-multiselectable="true"
+          className="campus-selector-list"
+          ref={listRef}
+          role="listbox"
+          tabIndex={-1}
+        >
+          {campuses.map((campus) => (
+            <li
+              aria-selected={value.includes(campus.id)}
+              className="campus-selector-option"
+              key={campus.id}
+              role="option"
+            >
+              <label>
+                <input
+                  checked={value.includes(campus.id)}
+                  onChange={() => toggleCampus(campus.id)}
+                  type="checkbox"
+                />
+                <span>{campus.name}</span>
+              </label>
+            </li>
+          ))}
+        </ul>
+      )}
+      {required && value.length === 0 && (
+        <small className="text-danger" role="alert">Select at least one campus.</small>
+      )}
+    </div>
+  )
 }
 
 export default function InvitationManagementPanel({ institutionId, role }) {
@@ -138,8 +219,18 @@ export default function InvitationManagementPanel({ institutionId, role }) {
 
   const requiresCampus = role === 'campus_manager' || inviteRole === 'campus_manager'
 
+  if (!canManageCampusResources(role)) {
+    return (
+      <AccessNotice
+        eyebrow="Tenant onboarding"
+        message="Only Institution Admins and Campus Managers can invite people to this institution."
+        title="Invitation access restricted"
+      />
+    )
+  }
+
   return (
-    <div className="invitation-management">
+          <div className="invitation-management invitation-workspace">
       <p className="eyebrow">Tenant onboarding</p>
       <h1>Invitations</h1>
       <p className="content-intro">
@@ -170,26 +261,21 @@ export default function InvitationManagementPanel({ institutionId, role }) {
                 <option key={value} value={value}>{label}</option>
               ))}
             </select>
+            <small className="invitation-role-help">
+              {role === 'campus_manager'
+                ? 'Campus Managers can invite Students and Lecturers only, and must assign at least one campus.'
+                : 'Campus Manager invitations require campus assignment.'}
+            </small>
           </label>
           {campuses.length > 0 && (
-            <label>
-              {role === 'campus_manager' ? 'Assigned campuses' : 'Campus association (optional)'}
-              <select
-                multiple
-                onChange={(event) => {
-                  setCampusIds(
-                    Array.from(event.target.selectedOptions, (option) => option.value),
-                  )
-                }}
-                required={requiresCampus}
-                size={Math.min(campuses.length, 5)}
-                value={campusIds}
-              >
-                {campuses.map((campus) => (
-                  <option key={campus.id} value={campus.id}>{campus.name}</option>
-                ))}
-              </select>
-            </label>
+            <CampusSelector
+              campuses={campuses}
+              id="invitation-campus"
+              label={role === 'campus_manager' ? 'Assigned campuses' : 'Campus association (optional)'}
+              onChange={setCampusIds}
+              required={requiresCampus}
+              value={campusIds}
+            />
           )}
           {requiresCampus && campuses.length === 0 && (
             <p className="management-empty">
@@ -219,10 +305,10 @@ export default function InvitationManagementPanel({ institutionId, role }) {
                 <div>
                   <strong>{invitation.email}</strong>
                   <span className="invitation-role">
-                    {invitation.role.replaceAll('_', ' ')}
+                    {roleLabel(invitation.role)}
                   </span>
                   <small>
-                    <span className="invitation-status">{invitation.status}</span>
+                    <span className={`invitation-status-badge is-${invitation.status}`}>{invitation.status}</span>
                     {' · '}
                     <span
                       className={
@@ -237,7 +323,7 @@ export default function InvitationManagementPanel({ institutionId, role }) {
                       ? ` · ${invitation.campuses.map((campus) => campus.name).join(', ')}`
                       : ''}
                     {' · Expires '}
-                    {new Date(invitation.expires_at).toLocaleDateString()}
+                    {new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(invitation.expires_at))}
                   </small>
                 </div>
                 {invitation.status === 'pending' && (

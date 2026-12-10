@@ -424,7 +424,9 @@ describe('MaintenanceWorkspace', () => {
     expect(
       screen.getByText(/maintenance access restricted/i),
     ).toBeInTheDocument()
-    expect(api.get).not.toHaveBeenCalled()
+    expect(
+      api.get.mock.calls.filter(([url]) => url.startsWith('maintenance/')),
+    ).toHaveLength(0)
 
     setupDefaultGets([])
     rerender(

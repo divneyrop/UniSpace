@@ -4,10 +4,10 @@
 > ChatGPT (Principal Architect), VS Code (Builder), and Claude
 > (Reviewer / Technical Mentor).
 
-Last Updated: 2026-12-07
-Updated By: BE-013 availability discovery and local v1 onboarding guide verified
-Current Branch: dev
-Latest Commit: local availability discovery and onboarding milestone (see branch history)
+Last Updated: 2026-12-10
+Updated By: FE-ADMIN frontend ticket pass (settings, memberships, invitations, notifications, analytics, overviews)
+Current Branch: freebuff/e8c1fc84374d3e1436d1781e
+Latest Commit: 4392ac9 (notification URL state persistence and overview finalisation)
 Overall Project Status: In Progress
 
 ---
@@ -615,12 +615,13 @@ in the approved ticket.
 
 # 10. CURRENT TASK
 
-Ticket ID: BE-013 / local v1 setup
-Title: Availability-aware discovery and local institution onboarding
+Ticket ID: FE-ADMIN frontend ticket pass
+Title: Settings, memberships, invitations, notifications, analytics and role-aware overviews
 
 Status:
-Implemented and verified locally. Staging end-to-end, accessibility, and
-production-environment validation remain release gates.
+Frontend refinements implemented and verified with Vitest (133 tests), lint and
+production build. Staging end-to-end, accessibility and production-environment
+validation remain release gates.
 
 # 11. LAST COMPLETED TASK
 
