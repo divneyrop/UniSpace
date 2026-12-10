@@ -1,3 +1,5 @@
+import { rateLimitMessage } from '../api/rateLimit.js'
+
 export function getErrorText(error) {
   const data = error.response?.data
   if (!data) return 'Could not reach UniSpace. Check that the backend is running.'
@@ -13,7 +15,7 @@ export function getErrorText(error) {
       .map((item) => (field === 'detail' ? item : `${field}: ${item}`)))
   if (messages.length) return messages.join(' ')
   if (error.response?.status === 403) return 'You do not have access to this section.'
-  if (error.response?.status === 429) return 'Too many requests. Wait a moment and try again.'
+  if (error.response?.status === 429) return rateLimitMessage(error)
   return 'Could not load this section. Please try again.'
 }
 

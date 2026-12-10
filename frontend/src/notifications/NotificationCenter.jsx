@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import api from '../api/client.js'
 
 const pageSize = 20
@@ -27,12 +27,14 @@ function formatCreatedAt(value) {
   return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date)
 }
 
-export default function NotificationCenter({ onOpenBookings }) {
+export default function NotificationCenter({ onOpenBookings, onUnreadCountChange }) {
   const [notifications, setNotifications] = useState([])
   const [count, setCount] = useState(0)
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
   const [readFilter, setReadFilter] = useState('all')
+  const [typeFilter, setTypeFilter] = useState('')
+  const unreadCallbackRef = useRef(onUnreadCountChange)
   const [revision, setRevision] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -42,9 +44,14 @@ export default function NotificationCenter({ onOpenBookings }) {
   const [isMarkingAll, setIsMarkingAll] = useState(false)
 
   useEffect(() => {
+    unreadCallbackRef.current = onUnreadCountChange
+  }, [onUnreadCountChange])
+
+  useEffect(() => {
     let current = true
     const params = { page }
     if (readFilter !== 'all') params.is_read = readFilter === 'read' ? 'true' : 'false'
+    if (typeFilter) params.type = typeFilter
 
     Promise.all([
       api.get('notifications/', { params, skipInstitutionContext: true }),
@@ -56,6 +63,7 @@ export default function NotificationCenter({ onOpenBookings }) {
       setNotifications(rows)
       setTotal(data.count ?? rows.length)
       setCount(countResponse.data.unread_count)
+      unreadCallbackRef.current?.(countResponse.data.unread_count ?? 0)
       setError('')
       setLoading(false)
     }).catch((requestError) => {
@@ -65,7 +73,7 @@ export default function NotificationCenter({ onOpenBookings }) {
     })
 
     return () => { current = false }
-  }, [page, readFilter, revision])
+  }, [page, readFilter, revision, typeFilter])
 
   async function markRead(notification) {
     if (notification.is_read) return true
@@ -171,6 +179,23 @@ export default function NotificationCenter({ onOpenBookings }) {
             <option value="all">All notifications</option>
             <option value="unread">Unread</option>
             <option value="read">Read</option>
+          </select>
+        </label>
+        <label className="notification-filter">
+          <span>Type</span>
+          <select
+            className="form-select"
+            onChange={(event) => {
+              setTypeFilter(event.target.value)
+              setPage(1)
+              setLoading(true)
+            }}
+            value={typeFilter}
+          >
+            <option value="">All types</option>
+            {Object.entries(typeLabels).map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
           </select>
         </label>
         <button

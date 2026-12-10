@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import api from '../api/client.js'
 import { campusLocalInputToIso, hasConfiguredTimezone } from '../utils/campusTime.js'
+import { buildResourceCsv } from './csv.js'
 import { buildResourceRoute, readResourceRoute, resourceOrderings } from './resourceRoute.js'
 import CatalogPanel from './CatalogPanel.jsx'
 import HierarchyPanel from './HierarchyPanel.jsx'
@@ -78,6 +79,10 @@ export default function ResourceBrowser({
   const [notice, setNotice] = useState('')
   const [actionError, setActionError] = useState('')
   const [statusBusy, setStatusBusy] = useState(false)
+  const [selectedIds, setSelectedIds] = useState([])
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const [bulkTypeId, setBulkTypeId] = useState('')
+  const [isExporting, setIsExporting] = useState(false)
   const [detailId, setDetailId] = useState(initialRoute.resourceId)
   const [formState, setFormState] = useState(null)
 
@@ -248,10 +253,12 @@ export default function ResourceBrowser({
     }
 
     setPage(1)
+    setSelectedIds([])
     setFilters(next)
   }
 
   function clearFilters() {
+    setSelectedIds([])
     setDraftFilters(defaultFilters)
     setFilters(defaultFilters)
     setSearchText('')
@@ -261,6 +268,7 @@ export default function ResourceBrowser({
   }
 
   function clearOne(key) {
+    setSelectedIds([])
     setDraftFilters((current) => ({
       ...current,
       [key]: '',
@@ -297,6 +305,107 @@ export default function ResourceBrowser({
   function openCreate() {
     setActionError('')
     setFormState({ mode: 'create', resource: null })
+  }
+
+  function toggleSelected(id) {
+    setSelectedIds((current) => (
+      current.includes(id) ? current.filter((item) => item !== id) : [...current, id]
+    ))
+  }
+
+  function toggleSelectAll() {
+    setSelectedIds((current) => (
+      current.length === resources.length ? [] : resources.map((resource) => resource.id)
+    ))
+  }
+
+  async function bulkStatus(action) {
+    if (!selectedIds.length || bulkBusy) return
+    setBulkBusy(true)
+    setActionError('')
+    setNotice('')
+    let done = 0
+    let firstError = ''
+    for (const id of selectedIds) {
+      try {
+        await api.post(`resources/${id}/${action}/`)
+        done += 1
+      } catch (error) {
+        if (!firstError) firstError = resourceErrorMessage(error, 'Could not change a resource status.')
+      }
+    }
+    if (done) {
+      setNotice(`${done} ${done === 1 ? 'resource' : 'resources'} ${action === 'activate' ? 'activated' : 'deactivated'}.`)
+    }
+    if (firstError) {
+      setActionError(`${selectedIds.length - done} could not change. ${firstError}`)
+    }
+    setSelectedIds([])
+    setRevision((value) => value + 1)
+    setBulkBusy(false)
+  }
+
+  async function bulkTypeChange() {
+    if (!bulkTypeId || !selectedIds.length || bulkBusy) return
+    setBulkBusy(true)
+    setActionError('')
+    setNotice('')
+    let done = 0
+    let firstError = ''
+    for (const id of selectedIds) {
+      try {
+        await api.patch(`resources/${id}/`, { resource_type_id: bulkTypeId })
+        done += 1
+      } catch (error) {
+        if (!firstError) firstError = resourceErrorMessage(error, 'Could not change a resource type.')
+      }
+    }
+    if (done) {
+      setNotice(`${done} ${done === 1 ? 'resource' : 'resources'} moved to the new type.`)
+    }
+    if (firstError) {
+      setActionError(`${selectedIds.length - done} could not change. ${firstError}`)
+    }
+    setSelectedIds([])
+    setBulkTypeId('')
+    setRevision((value) => value + 1)
+    setBulkBusy(false)
+  }
+
+  async function exportCsv() {
+    if (isExporting) return
+    setIsExporting(true)
+    setActionError('')
+    setNotice('')
+    try {
+      const params = {}
+      for (const [key, value] of Object.entries(filters)) {
+        if (value !== '') params[key] = value
+      }
+      if (ordering) params.ordering = ordering
+      if (!canManage) params.status = 'active'
+      let response = await api.get('resources/', { params })
+      const rows = []
+      while (response) {
+        const data = response.data
+        rows.push(...(data.results ?? data))
+        response = data.next ? await api.get(data.next) : null
+      }
+      const blob = new Blob([buildResourceCsv(rows)], { type: 'text/csv;charset=utf-8' })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = 'unispace-resources.csv'
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      URL.revokeObjectURL(url)
+      setNotice(`${rows.length} ${rows.length === 1 ? 'resource' : 'resources'} exported to CSV.`)
+    } catch (error) {
+      setActionError(resourceErrorMessage(error, 'Could not export the resource list.'))
+    } finally {
+      setIsExporting(false)
+    }
   }
 
   const activeChips = []
@@ -595,14 +704,91 @@ export default function ResourceBrowser({
                   {filters.available_from && (
                     <span className="badge-status is-info">Availability snapshot</span>
                   )}
+                  <button
+                    className="btn btn-outline-secondary btn-sm"
+                    disabled={isExporting}
+                    onClick={exportCsv}
+                    type="button"
+                  >
+                    {isExporting ? 'Exporting…' : 'Export CSV'}
+                  </button>
                 </div>
               </div>
+
+              {canManage && (
+                <div className="resource-bulk-bar" role="group" aria-label="Bulk resource actions">
+                  <label className="resource-select-all">
+                    <input
+                      checked={resources.length > 0 && selectedIds.length === resources.length}
+                      onChange={toggleSelectAll}
+                      type="checkbox"
+                    />
+                    Select loaded
+                  </label>
+                  <span className="resource-bulk-count">
+                    {selectedIds.length} selected
+                  </span>
+                  <button
+                    className="btn btn-outline-secondary btn-sm"
+                    disabled={!selectedIds.length || bulkBusy}
+                    onClick={() => bulkStatus('activate')}
+                    type="button"
+                  >
+                    Activate
+                  </button>
+                  <button
+                    className="btn btn-outline-secondary btn-sm"
+                    disabled={!selectedIds.length || bulkBusy}
+                    onClick={() => bulkStatus('deactivate')}
+                    type="button"
+                  >
+                    Deactivate
+                  </button>
+                  <label className="resource-bulk-type">
+                    Change type
+                    <select
+                      className="form-select form-select-sm"
+                      onChange={(event) => setBulkTypeId(event.target.value)}
+                      value={bulkTypeId}
+                    >
+                      <option value="">Select a type</option>
+                      {catalogs.resourceTypes
+                        .filter((type) => type.is_active)
+                        .map((type) => (
+                          <option key={type.id} value={type.id}>{type.name}</option>
+                        ))}
+                    </select>
+                  </label>
+                  <button
+                    className="btn btn-primary btn-sm"
+                    disabled={!selectedIds.length || !bulkTypeId || bulkBusy}
+                    onClick={bulkTypeChange}
+                    type="button"
+                  >
+                    Apply type
+                  </button>
+                  {selectedIds.length > 0 && (
+                    <button className="text-button" onClick={() => setSelectedIds([])} type="button">
+                      Clear selection
+                    </button>
+                  )}
+                </div>
+              )}
 
               <div className="resource-card-grid" aria-live="polite">
                 {resources.map((resource) => (
                   <article className="resource-plan-card" key={resource.id}>
                     <div className="resource-plan-heading">
                       <div>
+                        {canManage && (
+                          <input
+                            aria-label={`Select ${resource.name}`}
+                            checked={selectedIds.includes(resource.id)}
+                            className="resource-select"
+                            onChange={() => toggleSelected(resource.id)}
+                            type="checkbox"
+                          />
+                        )}
                         <span className="resource-type">{resource.resource_type?.name}</span>
                         <h2>{resource.name}</h2>
                       </div>

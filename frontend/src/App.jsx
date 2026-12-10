@@ -1,21 +1,24 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { useAuth } from './auth/useAuth.js'
 import InvitationAcceptance from './invitations/InvitationAcceptance.jsx'
-import InvitationManagementPanel from './invitations/InvitationManagementPanel.jsx'
-import MaintenanceWorkspace from './maintenance/MaintenanceWorkspace.jsx'
-import ResourceBrowser from './resources/ResourceBrowser.jsx'
-import BookingWorkspace from './bookings/BookingWorkspace.jsx'
-import BookingReviewWorkspace from './bookings/BookingReviewWorkspace.jsx'
-import NotificationCenter from './notifications/NotificationCenter.jsx'
-import AnalyticsWorkspace from './analytics/AnalyticsWorkspace.jsx'
-import InstitutionSettingsWorkspace from './institutions/InstitutionSettingsWorkspace.jsx'
-import MembershipAdministrationWorkspace from './memberships/MembershipAdministrationWorkspace.jsx'
 import { PasswordResetConfirmPage, PasswordResetRequestForm } from './auth/PasswordResetForms.jsx'
 import InstitutionLanding from './auth/InstitutionLanding.jsx'
-import InstitutionAdminOverview from './overview/InstitutionAdminOverview.jsx'
-import CampusManagerOverview from './overview/CampusManagerOverview.jsx'
-import PersonalOverview from './overview/PersonalOverview.jsx'
 import InstitutionSwitcher from './shell/InstitutionSwitcher.jsx'
+
+// Each workspace loads only when the role and view need it, so a student does
+// not download the admin screens and the first paint stays small.
+const InvitationManagementPanel = lazy(() => import('./invitations/InvitationManagementPanel.jsx'))
+const MaintenanceWorkspace = lazy(() => import('./maintenance/MaintenanceWorkspace.jsx'))
+const ResourceBrowser = lazy(() => import('./resources/ResourceBrowser.jsx'))
+const BookingWorkspace = lazy(() => import('./bookings/BookingWorkspace.jsx'))
+const BookingReviewWorkspace = lazy(() => import('./bookings/BookingReviewWorkspace.jsx'))
+const NotificationCenter = lazy(() => import('./notifications/NotificationCenter.jsx'))
+const AnalyticsWorkspace = lazy(() => import('./analytics/AnalyticsWorkspace.jsx'))
+const InstitutionSettingsWorkspace = lazy(() => import('./institutions/InstitutionSettingsWorkspace.jsx'))
+const MembershipAdministrationWorkspace = lazy(() => import('./memberships/MembershipAdministrationWorkspace.jsx'))
+const InstitutionAdminOverview = lazy(() => import('./overview/InstitutionAdminOverview.jsx'))
+const CampusManagerOverview = lazy(() => import('./overview/CampusManagerOverview.jsx'))
+const PersonalOverview = lazy(() => import('./overview/PersonalOverview.jsx'))
 import { writeRoute } from './shell/routeState.js'
 import { useRoute } from './shell/useRoute.js'
 import NotificationBell from './shell/NotificationBell.jsx'
@@ -493,6 +496,9 @@ function Workspace() {
             </div>
           )}
 
+          <Suspense
+            fallback={<p className="loading-message" role="status">Loading this section…</p>}
+          >
           {unknownView ? (
             <>
               <p className="eyebrow">Not available</p>
@@ -521,6 +527,7 @@ function Workspace() {
           ) : activeView === 'notifications' ? (
             <NotificationCenter
               onOpenBookings={(bookingId) => navigateTo('bookings', bookingId ? { booking: bookingId } : {})}
+              onUnreadCountChange={setUnreadCount}
             />
           ) : activeView === 'analytics' ? (
             <AnalyticsWorkspace
@@ -608,6 +615,7 @@ function Workspace() {
               </p>
             </>
           )}
+          </Suspense>
         </section>
       </div>
     </main>

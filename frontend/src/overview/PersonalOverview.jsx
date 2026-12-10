@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import api from '../api/client.js'
-import { formatCampusDateTime } from '../utils/campusTime.js'
+import { formatCampusDateTime, formatCampusZoneLabel } from '../utils/campusTime.js'
 import { Skeleton, WidgetError } from './overviewParts.jsx'
 import { getErrorText, getRows } from './overviewUtils.js'
 
@@ -150,6 +150,9 @@ export default function PersonalOverview({ firstName, institutionId, onNavigate,
                   {nextBooking.building_name} · {nextBooking.campus_name}
                 </p>
                 <p className="overview-next-time">{bookingTime(nextBooking)}</p>
+                <p className="overview-next-place">
+                  Campus time · {formatCampusZoneLabel(nextBooking.campus_timezone, nextBooking.start_at)}
+                </p>
                 <p className="overview-next-purpose">{nextBooking.purpose}</p>
                 <button
                   className="btn btn-outline-secondary btn-sm"

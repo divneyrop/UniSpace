@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react'
 import api from '../api/client.js'
 import { useDialogA11y } from '../hooks/useDialogA11y.js'
-import { campusLocalInputToIso, hasConfiguredTimezone } from '../utils/campusTime.js'
+import {
+  campusLocalInputToIso,
+  formatCampusZoneLabel,
+  hasConfiguredTimezone,
+} from '../utils/campusTime.js'
 import { resourceErrorMessage } from './errors.js'
 
 export default function ResourceDetailDrawer({
@@ -160,7 +164,7 @@ export default function ResourceDetailDrawer({
               </div>
               <div>
                 <dt>Campus time zone</dt>
-                <dd>{hasTimezone ? timezone : 'Not configured'}</dd>
+                <dd>{hasTimezone ? formatCampusZoneLabel(timezone) : 'Not configured'}</dd>
               </div>
               <div>
                 <dt>Features</dt>

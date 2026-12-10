@@ -70,6 +70,26 @@ export function formatCampusDateTime(isoString, timeZone) {
   }).format(date)
 }
 
+/**
+ * A campus time zone with its short name, for example
+ * "Africa/Nairobi (GMT+3)". Unconfigured campuses say so instead of falling
+ * back to the browser zone.
+ */
+export function formatCampusZoneLabel(timeZone, at = new Date()) {
+  if (!timeZone) return 'Campus time zone not set'
+  const date = at instanceof Date ? at : new Date(at)
+  try {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone,
+      timeZoneName: 'short',
+    }).formatToParts(Number.isNaN(date.getTime()) ? new Date() : date)
+    const zoneName = parts.find((part) => part.type === 'timeZoneName')?.value
+    return zoneName ? `${timeZone} (${zoneName})` : timeZone
+  } catch {
+    return timeZone
+  }
+}
+
 export function formatCampusDateTimeInput(isoString, timeZone) {
   if (!isoString || !timeZone) {
     return ''

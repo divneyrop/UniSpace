@@ -1,3 +1,5 @@
+import { rateLimitMessage } from '../api/rateLimit.js'
+
 export function fieldErrorsFrom(error) {
   const data = error.response?.data
   if (!data || typeof data !== 'object') return {}
@@ -37,7 +39,7 @@ export function resourceErrorMessage(error, fallback = 'Could not complete this 
   if (error.response?.status === 403) return 'You do not have access to this action.'
   if (error.response?.status === 404) return 'This record no longer exists.'
   if (error.response?.status === 409) return 'This change conflicts with another record. Refresh and try again.'
-  if (error.response?.status === 429) return 'Too many requests. Wait a moment and try again.'
+  if (error.response?.status === 429) return rateLimitMessage(error)
   if (error.response?.status === 503) return 'UniSpace is busy right now. Try again shortly.'
   return fallback
 }
