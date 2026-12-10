@@ -1,18 +1,21 @@
 import { useEffect, useState } from 'react'
 import api from '../api/client.js'
+import { canManageCampusResources, roleLabel } from '../auth/roles.js'
+import AccessNotice from '../shell/AccessNotice.jsx'
 
-const roleOptions = {
-  institution_admin: [
-    ['institution_admin', 'Institution Admin'],
-    ['campus_manager', 'Campus Manager'],
-    ['lecturer', 'Lecturer'],
-    ['student', 'Student'],
-  ],
-  campus_manager: [
-    ['lecturer', 'Lecturer'],
-    ['student', 'Student'],
-  ],
+// A Campus Manager may invite Lecturers and Students, and only to campuses
+// they are assigned to. The backend enforces the same rule.
+const invitationRoles = {
+  institution_admin: ['institution_admin', 'campus_manager', 'lecturer', 'student'],
+  campus_manager: ['lecturer', 'student'],
 }
+
+const roleOptions = Object.fromEntries(
+  Object.entries(invitationRoles).map(([role, values]) => [
+    role,
+    values.map((value) => [value, roleLabel(value)]),
+  ]),
+)
 
 function getErrorMessage(error) {
   const detail = error.response?.data?.detail
@@ -138,6 +141,16 @@ export default function InvitationManagementPanel({ institutionId, role }) {
 
   const requiresCampus = role === 'campus_manager' || inviteRole === 'campus_manager'
 
+  if (!canManageCampusResources(role)) {
+    return (
+      <AccessNotice
+        eyebrow="Tenant onboarding"
+        message="Only Institution Admins and Campus Managers can invite people to this institution."
+        title="Invitation access restricted"
+      />
+    )
+  }
+
   return (
     <div className="invitation-management">
       <p className="eyebrow">Tenant onboarding</p>
@@ -219,7 +232,7 @@ export default function InvitationManagementPanel({ institutionId, role }) {
                 <div>
                   <strong>{invitation.email}</strong>
                   <span className="invitation-role">
-                    {invitation.role.replaceAll('_', ' ')}
+                    {roleLabel(invitation.role)}
                   </span>
                   <small>
                     <span className="invitation-status">{invitation.status}</span>

@@ -1,14 +1,9 @@
 import { useEffect, useState } from 'react'
 import api from '../api/client.js'
+import { canManageInstitutionCatalog, roleLabels } from '../auth/roles.js'
+import AccessNotice from '../shell/AccessNotice.jsx'
 
-const roles = [
-  ['institution_admin', 'Institution Admin'],
-  ['campus_manager', 'Campus Manager'],
-  ['lecturer', 'Lecturer'],
-  ['student', 'Student'],
-]
-
-const roleLabels = Object.fromEntries(roles)
+const roles = Object.entries(roleLabels)
 
 function errorMessage(error) {
   const data = error.response?.data
@@ -74,7 +69,7 @@ export default function MembershipAdministrationWorkspace({
   role,
   currentUserEmail,
 }) {
-  const canManage = role === 'institution_admin'
+  const canManage = canManageInstitutionCatalog(role)
   const [memberships, setMemberships] = useState([])
   const [count, setCount] = useState(0)
   const [page, setPage] = useState(1)
@@ -233,7 +228,13 @@ export default function MembershipAdministrationWorkspace({
     return <p className="notice" role="alert">Select an active institution to manage its memberships.</p>
   }
   if (!canManage) {
-    return <p className="notice" role="alert">Institution Admin access is required to manage memberships.</p>
+    return (
+      <AccessNotice
+        eyebrow="Institution administration"
+        message="Institution Admin access is required to manage memberships."
+        title="Membership access restricted"
+      />
+    )
   }
 
   const pageCount = Math.max(1, Math.ceil(count / 20))

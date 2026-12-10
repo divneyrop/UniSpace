@@ -23,7 +23,9 @@ function StatusBadge({ status }) {
   )
 }
 
-export default function HierarchyPanel({ buildings, campuses, isAdmin, loading, onChanged }) {
+// Campus records and their time zone belong to Institution Admins; buildings
+// belong to Institution Admins and Campus Managers, matching the API.
+export default function HierarchyPanel({ buildings, campuses, canManage, isAdmin, loading, onChanged }) {
   const [selectedCampusId, setSelectedCampusId] = useState('')
   const selectedId = selectedCampusId && campuses.some((campus) => campus.id === selectedCampusId)
     ? selectedCampusId
@@ -281,14 +283,16 @@ export default function HierarchyPanel({ buildings, campuses, isAdmin, loading, 
                   {selected.location || 'No location recorded'}
                 </p>
               </div>
-              <div className="hierarchy-detail-actions">
-                <button className="text-button" onClick={() => startForm('campus-edit', selected)} type="button">
-                  Edit campus
-                </button>
-                <button className="text-button" onClick={() => changeStatus('campuses', selected)} type="button">
-                  {selected.status === 'active' ? 'Deactivate' : 'Activate'}
-                </button>
-              </div>
+              {isAdmin && (
+                <div className="hierarchy-detail-actions">
+                  <button className="text-button" onClick={() => startForm('campus-edit', selected)} type="button">
+                    Edit campus
+                  </button>
+                  <button className="text-button" onClick={() => changeStatus('campuses', selected)} type="button">
+                    {selected.status === 'active' ? 'Deactivate' : 'Activate'}
+                  </button>
+                </div>
+              )}
             </div>
 
             <div className="hierarchy-timezone">
@@ -310,9 +314,11 @@ export default function HierarchyPanel({ buildings, campuses, isAdmin, loading, 
             <div className="hierarchy-buildings">
               <div className="hierarchy-detail-heading">
                 <h3>Buildings</h3>
-                <button className="text-button" onClick={() => startForm('building-create')} type="button">
-                  Add building
-                </button>
+                {canManage && (
+                  <button className="text-button" onClick={() => startForm('building-create')} type="button">
+                    Add building
+                  </button>
+                )}
               </div>
               {campusBuildings.length === 0 ? (
                 <p className="overview-empty">No buildings on this campus yet.</p>
@@ -330,12 +336,16 @@ export default function HierarchyPanel({ buildings, campuses, isAdmin, loading, 
                       </span>
                       <span className="hierarchy-building-actions">
                         <StatusBadge status={building.status} />
-                        <button className="text-button" onClick={() => startForm('building-edit', null, building)} type="button">
-                          Edit
-                        </button>
-                        <button className="text-button" onClick={() => changeStatus('buildings', building)} type="button">
-                          {building.status === 'active' ? 'Deactivate' : 'Activate'}
-                        </button>
+                        {canManage && (
+                          <>
+                            <button className="text-button" onClick={() => startForm('building-edit', null, building)} type="button">
+                              Edit
+                            </button>
+                            <button className="text-button" onClick={() => changeStatus('buildings', building)} type="button">
+                              {building.status === 'active' ? 'Deactivate' : 'Activate'}
+                            </button>
+                          </>
+                        )}
                       </span>
                     </li>
                   ))}

@@ -194,6 +194,33 @@ describe('ResourceBrowser workspace', () => {
     expect(screen.getByText(/Inactive resources cannot accept new bookings/)).toBeInTheDocument()
   })
 
+  it('gives students only the resources tab', async () => {
+    setup({ role: 'student' })
+    await screen.findByText('Hall A')
+
+    expect(screen.queryByRole('tab', { name: 'Campus and buildings' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: 'Types and features' })).not.toBeInTheDocument()
+  })
+
+  it('gives Campus Managers the hierarchy tab without campus administration', async () => {
+    setup({ role: 'campus_manager' })
+    await screen.findByText('Hall A')
+
+    expect(screen.queryByRole('tab', { name: 'Types and features' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: 'Campus and buildings' }))
+    expect(await screen.findByRole('heading', { name: 'Campus hierarchy' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Edit campus' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Create campus' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add building' })).toBeInTheDocument()
+  })
+
+  it('keeps the catalog tab for Institution Admins', async () => {
+    setup()
+    await screen.findByText('Hall A')
+
+    expect(screen.getByRole('tab', { name: 'Types and features' })).toBeInTheDocument()
+  })
+
   it('hides management actions from students', async () => {
     setup({ role: 'student' })
     await screen.findByText('Hall A')

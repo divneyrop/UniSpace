@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import api from '../api/client.js'
+import { canManageCampusResources } from '../auth/roles.js'
+import AccessNotice from '../shell/AccessNotice.jsx'
 import {
   campusDateBoundaryToIso,
   formatCampusDateTime,
@@ -43,7 +45,7 @@ export default function MaintenanceWorkspace({
   institutionId,
   role,
 }) {
-  const canManage = role === 'institution_admin' || role === 'campus_manager'
+  const canManage = canManageCampusResources(role)
   const [catalogs, setCatalogs] = useState({
     campuses: [],
     buildings: [],
@@ -193,14 +195,11 @@ export default function MaintenanceWorkspace({
 
   if (!canManage) {
     return (
-      <section className="maintenance-workspace">
-        <p className="eyebrow">Maintenance</p>
-        <h1>Maintenance access restricted</h1>
-        <div className="alert alert-warning" role="alert">
-          Only Institution Admins and assigned Campus Managers can view or manage
-          resource maintenance.
-        </div>
-      </section>
+      <AccessNotice
+        eyebrow="Operations"
+        message="Only Institution Admins and assigned Campus Managers can view or manage resource maintenance."
+        title="Maintenance access restricted"
+      />
     )
   }
 

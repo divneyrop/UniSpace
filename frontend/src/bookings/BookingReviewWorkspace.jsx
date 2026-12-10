@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import api from '../api/client.js'
+import { canManageCampusResources } from '../auth/roles.js'
+import AccessNotice from '../shell/AccessNotice.jsx'
 import { formatCampusDateTime } from '../utils/campusTime.js'
 
 const pageSize = 20
@@ -54,7 +56,7 @@ function BookingStatus({ status }) {
 }
 
 export default function BookingReviewWorkspace({ initialParams = {}, institutionId, role }) {
-  const canReview = role === 'institution_admin' || role === 'campus_manager'
+  const canReview = canManageCampusResources(role)
   const [catalogRevision, setCatalogRevision] = useState(0)
   const [listRevision, setListRevision] = useState(0)
   const [campuses, setCampuses] = useState([])
@@ -264,13 +266,11 @@ export default function BookingReviewWorkspace({ initialParams = {}, institution
 
   if (!canReview) {
     return (
-      <section className="booking-review" aria-labelledby="booking-review-title">
-        <p className="eyebrow">Booking review</p>
-        <h1 id="booking-review-title">Review access restricted</h1>
-        <p className="alert alert-warning" role="alert">
-          Only Institution Admins and Campus Managers can review bookings.
-        </p>
-      </section>
+      <AccessNotice
+        eyebrow="Booking review"
+        message="Only Institution Admins and Campus Managers can review bookings."
+        title="Review access restricted"
+      />
     )
   }
 

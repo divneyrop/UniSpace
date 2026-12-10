@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import api from '../api/client.js'
+import { canManageInstitutionCatalog } from '../auth/roles.js'
 import CampusTimezoneSettings from './CampusTimezoneSettings.jsx'
 
 function getErrorMessage(error, saving = false) {
@@ -66,7 +67,7 @@ function toPayload(draft) {
 }
 
 export default function InstitutionSettingsWorkspace({ institutionId, role }) {
-  const canEdit = role === 'institution_admin'
+  const canEdit = canManageInstitutionCatalog(role)
   const [institution, setInstitution] = useState(null)
   const [draft, setDraft] = useState(null)
   const [loading, setLoading] = useState(true)

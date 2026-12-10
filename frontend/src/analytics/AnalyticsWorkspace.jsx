@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import api from '../api/client.js'
+import { canManageCampusResources } from '../auth/roles.js'
+import AccessNotice from '../shell/AccessNotice.jsx'
 
 const defaultFilters = {
   start: '',
@@ -68,7 +70,7 @@ function Metric({ label, value, suffix = '' }) {
 }
 
 export default function AnalyticsWorkspace({ institutionId, role }) {
-  const canView = role === 'institution_admin' || role === 'campus_manager'
+  const canView = canManageCampusResources(role)
   const [catalogs, setCatalogs] = useState({ campuses: [], buildings: [], resourceTypes: [] })
   const [catalogLoading, setCatalogLoading] = useState(true)
   const [catalogError, setCatalogError] = useState('')
@@ -198,13 +200,11 @@ export default function AnalyticsWorkspace({ institutionId, role }) {
 
   if (!canView) {
     return (
-      <section className="analytics-workspace" aria-labelledby="analytics-title">
-        <p className="eyebrow">Reports</p>
-        <h1 id="analytics-title">Reporting access restricted</h1>
-        <p className="alert alert-warning" role="alert">
-          Reporting is available to Institution Admins and Campus Managers.
-        </p>
-      </section>
+      <AccessNotice
+        eyebrow="Reports"
+        message="Reporting is available to Institution Admins and Campus Managers."
+        title="Reporting access restricted"
+      />
     )
   }
 

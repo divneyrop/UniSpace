@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import api from '../api/client.js'
+import { canManageCampusResources, canManageInstitutionCatalog } from '../auth/roles.js'
 import { campusLocalInputToIso, hasConfiguredTimezone } from '../utils/campusTime.js'
 import { buildResourceCsv } from './csv.js'
 import { buildResourceRoute, readResourceRoute, resourceOrderings } from './resourceRoute.js'
@@ -38,10 +39,13 @@ async function getAll(endpoint) {
   return rows
 }
 
+// The tabs follow the backend permissions: campus and building management
+// belongs to Institution Admins and Campus Managers, and the type/feature
+// catalog belongs to Institution Admins only.
 const tabs = [
   { id: 'resources', label: 'Resources and availability' },
-  { id: 'hierarchy', label: 'Campus and buildings' },
-  { id: 'catalog', label: 'Types and features' },
+  { id: 'hierarchy', label: 'Campus and buildings', managerOnly: true },
+  { id: 'catalog', label: 'Types and features', adminOnly: true },
 ]
 
 export default function ResourceBrowser({
@@ -53,15 +57,15 @@ export default function ResourceBrowser({
   onRouteChange,
   role,
 }) {
-  const canManage = role === 'institution_admin' || role === 'campus_manager'
-  const isAdmin = role === 'institution_admin'
+  const canManage = canManageCampusResources(role)
+  const isAdmin = canManageInstitutionCatalog(role)
   // The link is read once on mount. Later changes flow the other way: the
   // workspace state is written back to the URL so a copied link reproduces it.
   const [initialRoute] = useState(() => readResourceRoute(initialParams))
   const [routeNotice, setRouteNotice] = useState(
     initialRoute.dropped ? 'Some filters in this link were not valid and have been ignored.' : '',
   )
-  const [activeTab, setActiveTab] = useState(initialRoute.tab)
+  const [selectedTab, setSelectedTab] = useState(initialRoute.tab)
   const [catalogState, setCatalogState] = useState({
     institutionId: null,
     revision: -1,
@@ -98,6 +102,12 @@ export default function ResourceBrowser({
     catalogErrorState.revision === revision
     ? catalogErrorState.message
     : ''
+
+  const availableTabs = tabs.filter(
+    (tab) => (!tab.managerOnly || canManage) && (!tab.adminOnly || isAdmin),
+  )
+  // A remembered or shared link may name a tab this role cannot open.
+  const activeTab = availableTabs.some((tab) => tab.id === selectedTab) ? selectedTab : 'resources'
 
   const campus = catalogs.campuses.find((item) => item.id === draftFilters.campus_id)
   const timezone = hasConfiguredTimezone(campus) ? campus.timezone : ''
@@ -461,20 +471,22 @@ export default function ResourceBrowser({
 
       {!institutionId && <p className="notice">Select an active institution to view its resources.</p>}
 
-      <div aria-label="Resource workspace sections" className="resource-tabs" role="tablist">
-        {tabs.map((tab) => (
-          <button
-            aria-selected={activeTab === tab.id}
-            className={`resource-tab${activeTab === tab.id ? ' is-active' : ''}`}
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            role="tab"
-            type="button"
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      {availableTabs.length > 1 && (
+        <div aria-label="Resource workspace sections" className="resource-tabs" role="tablist">
+          {availableTabs.map((tab) => (
+            <button
+              aria-selected={activeTab === tab.id}
+              className={`resource-tab${activeTab === tab.id ? ' is-active' : ''}`}
+              key={tab.id}
+              onClick={() => setSelectedTab(tab.id)}
+              role="tab"
+              type="button"
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {catalogError && (
         <div className="notice error-notice" role="alert">
@@ -654,13 +666,15 @@ export default function ResourceBrowser({
             <div className="resource-empty-state">
               <h2>{noCatalogYet ? 'No campuses or resources yet' : 'No resources yet'}</h2>
               <p>
-                {canManage
+                {canManage && isAdmin
                   ? 'Start with a campus and a building, then create the first resource.'
-                  : 'Your institution has not published any spaces yet.'}
+                  : canManage
+                    ? 'Ask an Institution Admin to create a campus, then add buildings and resources here.'
+                    : 'Your institution has not published any spaces yet.'}
               </p>
               {canManage && (
-                <button className="btn btn-primary" onClick={() => setActiveTab('hierarchy')} type="button">
-                  {noCatalogYet ? 'Create campus' : 'Add a campus or building'}
+                <button className="btn btn-primary" onClick={() => setSelectedTab('hierarchy')} type="button">
+                  {isAdmin ? (noCatalogYet ? 'Create campus' : 'Add a campus or building') : 'View campus and buildings'}
                 </button>
               )}
             </div>
@@ -849,6 +863,7 @@ export default function ResourceBrowser({
         <HierarchyPanel
           buildings={catalogs.buildings}
           campuses={catalogs.campuses}
+          canManage={canManage}
           isAdmin={isAdmin}
           loading={catalogLoading}
           onChanged={() => setRevision((value) => value + 1)}

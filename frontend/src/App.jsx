@@ -4,6 +4,14 @@ import InvitationAcceptance from './invitations/InvitationAcceptance.jsx'
 import { PasswordResetConfirmPage, PasswordResetRequestForm } from './auth/PasswordResetForms.jsx'
 import InstitutionLanding from './auth/InstitutionLanding.jsx'
 import InstitutionSwitcher from './shell/InstitutionSwitcher.jsx'
+import {
+  canManageCampusResources,
+  canManageInstitutionCatalog,
+  isCampusManager,
+  isInstitutionAdmin,
+  isRequesterRole,
+  roleLabel,
+} from './auth/roles.js'
 
 // Each workspace loads only when the role and view need it, so a student does
 // not download the admin screens and the first paint stays small.
@@ -93,13 +101,6 @@ function friendlyShellError(message) {
     return 'Your session ended. Sign in again to continue.'
   }
   return message
-}
-
-const roleLabels = {
-  institution_admin: 'Institution admin',
-  campus_manager: 'Campus manager',
-  lecturer: 'Lecturer',
-  student: 'Student',
 }
 
 function getErrorMessage(error) {
@@ -324,7 +325,7 @@ function Workspace() {
   }, [isMobileNavOpen])
 
   useEffect(() => {
-    if (!activeInstitutionId || (role !== 'institution_admin' && role !== 'campus_manager')) {
+    if (!activeInstitutionId || !canManageCampusResources(role)) {
       return undefined
     }
 
@@ -419,7 +420,7 @@ function Workspace() {
           <SessionMenu
             isSigningOut={isLoggingOut}
             onSignOut={handleLogout}
-            roleLabel={roleLabels[role] ?? role ?? user.email}
+            roleLabel={roleLabel(role) || user.email}
             userEmail={user.email}
             userName={userName}
           />
@@ -479,7 +480,7 @@ function Workspace() {
               </div>
             ))}
           </nav>
-          {activeMembership && <div className="role-badge badge">{roleLabels[role] ?? role}</div>}
+          {activeMembership && <div className="role-badge badge">{roleLabel(role)}</div>}
         </aside>
 
         <section className="content workspace-content container-fluid" aria-live="polite">
@@ -511,13 +512,13 @@ function Workspace() {
                 Go to my overview
               </button>
             </>
-          ) : activeView === 'bookings' && (role === 'lecturer' || role === 'student') ? (
+          ) : activeView === 'bookings' && isRequesterRole(role) ? (
             <BookingWorkspace
               initialParams={route.params}
               key={'booking:' + activeInstitutionId + ':' + role}
               institutionId={activeInstitutionId}
             />
-          ) : activeView === 'bookings' && (role === 'institution_admin' || role === 'campus_manager') ? (
+          ) : activeView === 'bookings' && canManageCampusResources(role) ? (
             <BookingReviewWorkspace
               initialParams={route.params}
               key={'booking-review:' + activeInstitutionId + ':' + role}
@@ -558,20 +559,20 @@ function Workspace() {
               institutionId={activeInstitutionId}
               role={role}
             />
-          ) : activeView === 'institution' && role === 'institution_admin' ? (
+          ) : activeView === 'institution' && canManageInstitutionCatalog(role) ? (
             <InstitutionSettingsWorkspace
               key={`institution:${activeInstitutionId}:${role}`}
               institutionId={activeInstitutionId}
               role={role}
             />
-          ) : activeView === 'memberships' && role === 'institution_admin' ? (
+          ) : activeView === 'memberships' && canManageInstitutionCatalog(role) ? (
             <MembershipAdministrationWorkspace
               key={`memberships:${activeInstitutionId}:${role}`}
               currentUserEmail={user.email}
               institutionId={activeInstitutionId}
               role={role}
             />
-          ) : activeView === 'overview' && role === 'institution_admin' && activeInstitutionId ? (
+          ) : activeView === 'overview' && isInstitutionAdmin(role) && activeInstitutionId ? (
             <InstitutionAdminOverview
               firstName={user.first_name || user.email}
               institutionId={activeInstitutionId}
@@ -579,7 +580,7 @@ function Workspace() {
               key={`overview:${activeInstitutionId}`}
               onNavigate={navigateTo}
             />
-          ) : activeView === 'overview' && role === 'campus_manager' && activeInstitutionId ? (
+          ) : activeView === 'overview' && isCampusManager(role) && activeInstitutionId ? (
             <CampusManagerOverview
               campusAssignments={activeMembership?.campus_assignments ?? []}
               firstName={user.first_name || user.email}
