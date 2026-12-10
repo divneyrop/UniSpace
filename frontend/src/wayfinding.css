@@ -67,7 +67,7 @@
   height: calc(100svh - 68px);
   padding: 30px 16px;
   border-right: 0;
-  background: #173b34;
+  background: var(--forest, #113829);
   color: #edf5ef;
 }
 
@@ -89,25 +89,26 @@
 
 .sidebar .nav-link,
 .nav-item {
-  min-height: 42px;
-  padding: 10px 12px;
-  border-left: 3px solid transparent;
+  min-height: 38px;
+  padding: 8px 11px;
+  border-left: 0;
   border-radius: 6px;
-  color: #d5e2dc;
+  color: rgba(255, 255, 255, 0.74);
 }
 
 .sidebar .nav-link:hover:not(.active),
 .nav-item:hover:not(.active) {
-  border-left-color: #83b79a;
+  border-left-color: transparent;
   background: rgba(255, 255, 255, 0.08);
   color: #fff;
 }
 
 .sidebar .nav-link.active,
 .nav-item.active {
-  border-left-color: var(--signal);
-  background: #28584b;
-  color: #fff;
+  border-left-color: transparent;
+  background: var(--lime, #d2f34c);
+  color: var(--forest, #113829);
+  font-weight: 650;
 }
 
 .role-badge {
@@ -474,9 +475,20 @@
   }
 
   .sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 1045;
     top: 0;
+    width: min(82vw, 280px);
     height: 100svh;
     padding-top: 22px;
+    overflow-y: auto;
+    transform: translateX(-105%);
+    transition: transform 0.2s ease;
+  }
+
+  .sidebar.is-open {
+    transform: translateX(0);
   }
 
   .sidebar-heading {
