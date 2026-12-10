@@ -27,14 +27,37 @@ function formatCreatedAt(value) {
   return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date)
 }
 
-export default function NotificationCenter({ onOpenBookings, onUnreadCountChange }) {
+export default function NotificationCenter({
+  initialParams = {},
+  onOpenBookings,
+  onRouteChange,
+  onUnreadCountChange,
+}) {
   const [notifications, setNotifications] = useState([])
   const [count, setCount] = useState(0)
   const [total, setTotal] = useState(0)
-  const [page, setPage] = useState(1)
-  const [readFilter, setReadFilter] = useState('all')
-  const [typeFilter, setTypeFilter] = useState('')
+  const [page, setPage] = useState(() => Number(initialParams.page) || 1)
+  const [readFilter, setReadFilter] = useState(() => (
+    initialParams.is_read === 'true'
+      ? 'read'
+      : initialParams.is_read === 'false'
+        ? 'unread'
+        : 'all'
+  ))
+  const [typeFilter, setTypeFilter] = useState(() => initialParams.type ?? '')
   const unreadCallbackRef = useRef(onUnreadCountChange)
+  const routeSyncRef = useRef(onRouteChange)
+  useEffect(() => {
+    routeSyncRef.current = onRouteChange
+  }, [onRouteChange])
+  useEffect(() => {
+    const params = {}
+    if (page > 1) params.page = page
+    if (readFilter === 'read') params.is_read = 'true'
+    if (readFilter === 'unread') params.is_read = 'false'
+    if (typeFilter) params.type = typeFilter
+    routeSyncRef.current?.(params)
+  }, [page, readFilter, typeFilter])
   const [revision, setRevision] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
