@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import api from '../api/client.js'
+import { rateLimitMessage } from '../api/rateLimit.js'
 
 const timezoneExamples = [
   'Africa/Accra',
@@ -30,6 +31,7 @@ function responseMessage(error) {
   const message = data?.timezone ?? data?.detail
   if (Array.isArray(message)) return message.join(' ')
   if (typeof message === 'string') return message
+  if (error.response.status === 429) return rateLimitMessage(error)
   if (!error.response) return 'Could not reach UniSpace. Check your connection and try again.'
   return 'Could not save this campus timezone. Check the value and try again.'
 }
@@ -130,6 +132,13 @@ export default function CampusTimezoneSettings() {
         <p className="notice">Add a campus in Campus resources, then set its timezone here.</p>
       )}
       {notice && <p className="notice success-notice" role="status">{notice}</p>}
+      {!loading && !loadError && campuses.some((campus) => campus.status === 'active' && !campus.timezone) && (
+        <div className="notice error-notice" role="status">
+          {campuses.filter((campus) => campus.status === 'active' && !campus.timezone).length} of{' '}
+          {campuses.filter((campus) => campus.status === 'active').length} active campuses have no IANA time zone.
+          Set each campus time zone before bookings or maintenance are scheduled.
+        </div>
+      )}
 
       {!loading && !loadError && campuses.length > 0 && (
         <div className="campus-timezone-list">

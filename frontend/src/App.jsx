@@ -74,22 +74,24 @@ const navigationGroupsByRole = {
     { label: 'Insights', items: [{ id: 'analytics', label: 'Analytics' }] },
   ],
   lecturer: [
-    { label: 'Workspace', items: [{ id: 'overview', label: 'Overview' }] },
+    { label: '', items: [{ id: 'overview', label: 'Overview' }] },
     {
-      label: 'Operations',
+      label: '',
       items: [
         { id: 'resources', label: 'Browse resources' },
         { id: 'bookings', label: 'My bookings' },
+        { id: 'notifications', label: 'Notifications' },
       ],
     },
   ],
   student: [
-    { label: 'Workspace', items: [{ id: 'overview', label: 'Overview' }] },
+    { label: '', items: [{ id: 'overview', label: 'Overview' }] },
     {
-      label: 'Operations',
+      label: '',
       items: [
         { id: 'resources', label: 'Browse resources' },
         { id: 'bookings', label: 'My bookings' },
+        { id: 'notifications', label: 'Notifications' },
       ],
     },
   ],
@@ -452,9 +454,9 @@ function Workspace() {
             </button>
           </div>
           <nav aria-label="Main navigation" className="nav flex-column">
-            {navigationGroups.map((group) => (
-              <div className="sidebar-group" key={group.label}>
-                <p className="sidebar-group-label">{group.label}</p>
+            {navigationGroups.map((group, groupIndex) => (
+              <div className="sidebar-group" key={`${group.label}-${groupIndex}`}>
+                {group.label ? <p className="sidebar-group-label">{group.label}</p> : null}
                 {group.items.map((item) => {
                   const badgeCount = item.badge ? shellCounts[item.badge] : 0
                   return (
