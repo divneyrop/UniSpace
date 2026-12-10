@@ -102,6 +102,29 @@ implementation is scheduled. Once approved, add recurrence generation,
 conflict, amendment, maintenance, availability, and concurrency suites as
 dedicated test modules.
 
+## Deferred platform operations: institution archive and purge
+
+Institution archiving is a post-MVP lifecycle improvement. For now, use
+**Suspend** to block access while preserving the institution and its records.
+Archiving should remove an institution from normal active operations without
+deleting bookings, invitations, memberships, or audit history.
+
+Design and implement this after the local MVP onboarding flow:
+
+- Add a reversible archived state/action with an explicit reason and immutable
+  audit event. Keep archived institutions visible to Platform Admins in a
+  dedicated filter and provide a controlled restore action.
+- Prevent archived institutions from normal tenant login, invitations, and
+  operational writes while retaining records for review and retention.
+- Define institution data retention, export, legal-hold, and backup requirements
+  before offering permanent deletion.
+- If permanent purge is approved, make it a separate, explicitly confirmed
+  operator workflow with a clear retention check and a report of related data;
+  do not make institution deletion cascade silently from Django Admin.
+
+Archiving and permanent purge are not MVP requirements. Suspension remains the
+supported way to stop institution access until the archive workflow is built.
+
 ## Institution onboarding enablement
 
 The operator guide describes the current manual local onboarding flow. The
