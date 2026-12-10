@@ -9,6 +9,15 @@ not represent production deployment or launch approval.
 This roadmap separates MVP delivery from deferred product features. Current
 implementation and verification details remain in [STATUS.md](STATUS.md).
 
+### Institution provisioning (implemented locally)
+
+- Provision an institution’s structural catalogue from validated operator JSON.
+- Use a dry-run by default, explicit confirmation for writes, transaction
+  rollback on failure, and a confirmed-run audit event.
+- Keep new institutions pending for a separate authorized activation step.
+- Keep user identities, invitations, and presentation booking scenarios in a
+  separate future seeding workflow.
+
 ## MVP delivery sequence
 
 ### Phase 1 — SEC-001: Security baseline (in progress)

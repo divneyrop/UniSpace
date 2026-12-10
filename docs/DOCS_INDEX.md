@@ -9,6 +9,8 @@ Use this index to find product, onboarding, engineering, and release information
 - [Institution Onboarding & Operations Guide](ONBOARDING_OPERATIONS.md) — prepare
   a local institution, invite its first administrator, configure campuses and
   resources, run a presentation, and resolve common setup issues.
+- [Institution Provisioning Guide](PROVISIONING.md) — validate and create an
+  institution’s structural catalogue from an operator-controlled JSON file.
 - [Local V1 Setup](LOCAL_V1.md) — install and run the backend, PostgreSQL, and
   frontend on a developer machine.
 
@@ -18,9 +20,9 @@ Use this index to find product, onboarding, engineering, and release information
   context, endpoints, filters, errors, and lifecycle constraints.
 - [Architecture Overview](ARCHITECTURE.md) — application structure, tenant
   isolation, data flows, booking integrity, and environment boundaries.
-- [Institution Seed Data Plan](SEEDING_PLAN.md) — proposed requirements and
-  acceptance criteria for a repeatable, safe local/demo seed command. **A seed
-  command is not implemented yet.**
+- [Demo Scenario Seeding Plan](SEEDING_PLAN.md) — proposed repeatable local
+  presentation users and booking scenarios. Structural institution
+  provisioning is documented separately; demo scenario seeding is planned.
 
 ## Security and release
 

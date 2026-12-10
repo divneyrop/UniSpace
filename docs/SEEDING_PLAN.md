@@ -1,14 +1,16 @@
-# Institution Seed Data Plan
+# Demo Scenario Seeding Plan
 
-**Status: planned; no seed-data management command currently exists.** This
-document defines the contract for a future repeatable local/demo seed process.
-It is not a command users can run today.
+**Status: planned.** Structural institution provisioning is implemented by
+[`provision_institution`](PROVISIONING.md). This plan covers the distinct future
+tool for local/demo identities and operational scenarios; that seeder is not
+implemented and is not available to run today.
 
 ## Why a management command
 
-UniSpace presentation scenarios need a connected graph of institutions,
-memberships, campuses, buildings, resources, booking events, notifications,
-and maintenance records. Static fixtures are awkward for generated UUID
+UniSpace presentation scenarios need a connected graph of memberships,
+booking events, notifications, and maintenance records. The structural
+institution, campus, building, and catalogue graph should be created first
+with the provisioning command. Static fixtures are awkward for generated UUID
 relationships, environment-specific passwords, and future-relative booking
 dates. Prefer a Django management command that calls model/service APIs and
 maintains stable natural keys.
@@ -26,8 +28,8 @@ Proposed profiles:
 
 | Profile | Purpose | Data |
 | --- | --- | --- |
-| `minimal` | Smoke walkthrough of the core workflow | One institution, one campus/building, a few resources, one manager and requester roles, and one pending plus one approved booking. |
-| `presentation` | Product walkthrough across the main screens | Two campuses, representative resource types/features, assigned manager, several synthetic members, pending/approved/rejected/cancelled examples, an amendment, maintenance, notifications, and enough historical bookings for reports. |
+| `minimal` | Smoke walkthrough of the core workflow | Against an already provisioned demo institution: a few synthetic roles and one pending plus one approved booking on existing resources. |
+| `presentation` | Product walkthrough across the main screens | Against an already provisioned demo institution: assigned managers, several synthetic members, pending/approved/rejected/cancelled examples, an amendment, maintenance, notifications, and enough historical bookings for reports. |
 
 The command must require an explicit non-production mode/environment. It must
 refuse to run when Django is using production settings or when an explicit
@@ -36,11 +38,13 @@ production guard is set. Do not implement an unrestricted `--flush`,
 
 ## Dataset contract
 
-- Mark the generated institution visibly as demo/test data in its name and
-  contact values; never silently seed a real institution.
-- Use deterministic natural keys (for example `institution_key`, campus code,
-  building code, resource slug/name, and role email) so reruns can update or
-  reuse the same records rather than duplicating them.
+- Require an explicit provisioned institution target. The scenario seeder must
+  never create or select an institution by a guessed name; the structural
+  provisioning guide defines institution matching and campus/building natural
+  keys.
+- Clearly mark generated identities as synthetic, use deterministic keys for
+  scenario-owned records, and reuse those records on reruns without affecting
+  institution-owned data.
 - Use reserved synthetic addresses such as `@example.test`; never send email
   to those accounts. If the application emits emails during seeding, the
   command must use a safe no-send/console path and clearly report it.
@@ -48,11 +52,10 @@ production guard is set. Do not implement an unrestricted `--flush`,
   accounts, require a password from a local environment variable or have the
   operator set one interactively; document that mechanism before implementing
   it.
-- Create every campus with its IANA timezone before adding any booking or
-  maintenance record. Timezone mutation is locked once operational records
+- Verify every targeted campus has its IANA timezone before adding any booking
+  or maintenance record. Timezone mutation is locked once operational records
   exist.
-- Create the parent data in dependency order: institution → campuses →
-  buildings → resource types/features → resources → memberships/assignments →
+- Create scenario data in dependency order: memberships/assignments →
   bookings/amendments/maintenance → notifications as supported by services.
 - Use model validation and domain services for operational records. Do not
   bypass transaction, conflict, event, notification, or exclusion-constraint
@@ -70,8 +73,8 @@ All names below are illustrative. Use a fictional institution.
 
 ### Locations and catalogue
 
-- Institution: `North University — DEMO`.
-- Campuses: `Central Campus` (`Africa/Nairobi`) and `Innovation Campus`
+- Pre-provisioned institution: `North University — DEMO`.
+- Existing campuses: `Central Campus` (`Africa/Nairobi`) and `Innovation Campus`
   (`Africa/Nairobi`).
 - Buildings: `Library`, `Science Block`, and `Innovation Hub`.
 - Resource types: `Classroom`, `Lecture theatre`, `Computer lab`, `Meeting room`.
@@ -122,7 +125,7 @@ not modeled.
 
 ## Implementation checklist
 
-- [ ] Agree on CLI interface, profiles, and demo-account credential policy.
+- [ ] Agree on CLI interface, provisioned-institution selection, profiles, and demo-account credential policy.
 - [ ] Add deterministic natural-key helpers and synthetic data definitions.
 - [ ] Add `seed_unispace` command with production guard and dry-run mode.
 - [ ] Create records through supported model/services and preserve lifecycle

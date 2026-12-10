@@ -3,9 +3,9 @@
 **Audience:** the person preparing a local v1 demonstration and the first
 institution’s platform and institution administrators.
 
-This guide describes the current local onboarding workflow. It does not claim
-that a self-service hosted tenant signup flow or an automated seed command
-exists.
+This guide describes local institution onboarding. Structural provisioning is
+available through the operator command in [Institution Provisioning Guide](PROVISIONING.md).
+Demo users and booking scenarios still require a separate future seeding tool.
 
 ## Before the onboarding session
 
@@ -13,14 +13,20 @@ exists.
    are running.
 2. Sign in to Django admin using the platform superuser. Keep this account for
    institution bootstrap; do not hand it to the institution as its admin login.
-3. Create the institution in Django admin, fill in contact details, and set its
-   status to `active` when it is ready to be used.
-4. Use **Invite Institution Admin** on the institution record. Enter the first
-   administrator’s email and send the invitation.
-5. For local mail, retrieve the invitation URL from the backend console and
+3. Prepare and validate the institution’s campuses and catalogue using the
+   provisioning JSON and `provision_institution --dry-run`. Review the report,
+   then apply it with `--confirm`. See the provisioning guide for the schema,
+   natural keys, and safety behavior.
+4. The command creates the institution as `pending`. After confirming the
+   institutional setup, an authorized platform operator activates it through
+   Django admin. The Institution model uses `pending`, `active`, and
+   `suspended`; `inactive` applies to campus/building/resource lifecycle.
+5. In Django admin, use **Invite Institution Admin** on the institution
+   record. Enter the first administrator’s email and send the invitation.
+6. For local mail, retrieve the invitation URL from the backend console and
    open it in the frontend. In a deployed environment this step requires a
    configured production mail backend and a verified frontend base URL.
-6. Have the Institution Admin accept the invitation and sign in using their
+7. Have the Institution Admin accept the invitation and sign in using their
    own account.
 
 ## Configure the institution
@@ -68,10 +74,11 @@ use personal student or staff data in a presentation database.
 7. As the Institution Admin, show membership roles/assignments, the audit
    history, campus timezone settings, and the booking activity reports.
 
-For repeatable data, use the proposed data contract in
-[Institution Seed Data Plan](SEEDING_PLAN.md). Until it is implemented, create
-demo records manually or use a separately reviewed local-only script; do not
-assume a seed command is available.
+Structural records can be created with the provisioning command. For repeatable
+presentation users and booking scenarios, see the planned
+[Demo Scenario Seeding Plan](SEEDING_PLAN.md); no scenario seeder is available
+yet. Until then, create demo operational records manually or with a separately
+reviewed local-only script.
 
 ## Routine operations
 

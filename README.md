@@ -21,11 +21,12 @@ onboarding. Staging validation and production release gates remain open; see
 - [Documentation index](docs/DOCS_INDEX.md)
 - [Product & User Guide](docs/PRODUCT_GUIDE.md)
 - [Institution Onboarding & Operations](docs/ONBOARDING_OPERATIONS.md)
+- [Institution Provisioning Guide](docs/PROVISIONING.md)
 - [Run UniSpace locally](docs/LOCAL_V1.md)
 - [API Reference](docs/API_REFERENCE.md)
 - [Architecture Overview](docs/ARCHITECTURE.md)
-- [Institution Seed Data Plan](docs/SEEDING_PLAN.md) — planned; no seed command
-  is currently implemented.
+- [Demo Scenario Seeding Plan](docs/SEEDING_PLAN.md) — planned separately from
+  structural institution provisioning.
 - [Security & Privacy Notes](docs/SECURITY_AND_PRIVACY.md)
 - [Engineering Status](docs/STATUS.md) and [Roadmap](docs/ROADMAP.md)
 

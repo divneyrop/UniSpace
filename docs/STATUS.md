@@ -5,20 +5,18 @@
 > (Reviewer / Technical Mentor).
 
 Last Updated: 2026-12-10
-Updated By: Main-branch MVP documentation audit
+Updated By: Institution provisioning implementation
 Current Branch at Audit: main
 Implementation Baseline at Audit: 680bb94 (custom UniSpace favicon and image assets)
 Overall Project Status: Core local one-off MVP implemented; staging and production release verification remain open
 
-Documentation audit note (2026-12-10): The current checkout includes later
-merged frontend work for role-aware overviews, resource workflows, institution
-switching, membership administration, settings, invitations, notification URL
-state, and analytics. The README stack description and this handoff’s task
-header were stale and have been reconciled. New product, API, onboarding,
-architecture, security, release, and seeding-plan documents are indexed in
-`docs/DOCS_INDEX.md`. No tests or runtime checks were run during this
-documentation audit; verification figures below are historical records from
-their stated earlier runs, not verification of the current audit commit.
+Provisioning update (2026-12-10): Added the additive `provision_institution`
+operator command for structural institution setup, its JSON contract and
+onboarding guide, and focused PostgreSQL tests. The command creates institutions
+as `pending`, keeps campus/building codes optional, and never creates identities
+or booking scenarios. Demo scenario seeding remains planned. The full backend
+suite ran 253 tests: the provisioning tests passed, with two unrelated booking
+API status-code assertions failing; details are recorded under Current Task.
 
 ---
 
@@ -72,6 +70,9 @@ Completed:
 - Access and refresh JWT authentication with refresh-token rotation and logout blacklist.
 - Institution membership, role, platform-admin and active-institution resolution.
 - Institution, campus, building, membership-campus and invitation models and migrations.
+- Operator institution provisioning command and structural onboarding JSON
+  contract; no schema migration is required. New institutions remain pending
+  until separately activated by an authorized operator.
 - Institution lifecycle filtering for active tenant context.
 - Campus and campus-assignment management.
 - Building management.
@@ -629,16 +630,19 @@ in the approved ticket.
 
 # 10. CURRENT TASK
 
-Ticket ID: Documentation audit
-Title: Product documentation, institution onboarding, API reference, and seed-data plan
+Ticket ID: Institution provisioning
+Title: Safe, repeatable operator provisioning of an institution structure
 
 Status:
-Documentation was reconciled against the current `main` checkout at `680bb94`.
-The new guides define supported MVP functionality, current local onboarding,
-API behavior, architecture/security boundaries, release gates, and the proposed
-seed command/data contract. The seed command and OpenAPI endpoint do not exist
-yet. No tests, runtime checks, or build were run during this documentation
-pass.
+Implemented a schema-versioned JSON provisioning command with dry-run by
+default, explicit `--confirm`, atomic writes, validation, scoped natural keys,
+idempotent reuse, drift rejection, and audit events on apply. No model migration
+was needed. Focused provisioning tests passed (14). The full backend suite ran
+253 tests: 251 passed and two booking API assertions failed on availability
+status codes (`test_availability_enforces_booking_policy_and_noop_amendment_rejected`
+returned 200 instead of 400; `test_invalid_duration_returns_400_even_when_slot_is_occupied`
+returned 409 instead of 400). Provisioning tests passed in that run. Demo
+scenario seeding remains planned.
 
 # 11. PRIOR IMPLEMENTATION AND VERIFICATION RECORD (HISTORICAL)
 
@@ -673,8 +677,8 @@ Immediate Next Task:
 1. Complete SEC-001's resolved-route/method matrix and targeted authorization
    coverage; review endpoint implementation discrepancies noted in
    `API_REFERENCE.md`.
-2. Implement the planned, production-guarded, idempotent local/demo seed
-   command described in `SEEDING_PLAN.md` when that work is approved.
+2. Design the separate local/demo scenario seeder described in
+   `SEEDING_PLAN.md`; structural institution provisioning is implemented.
 3. Run staging end-to-end workflows, accessibility/responsive review, and
    production configuration checks before making any launch-readiness claim.
    Recurring series and occurrence behavior remain deferred in `ROADMAP.md`.
