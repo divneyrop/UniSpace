@@ -27,6 +27,7 @@ const MembershipAdministrationWorkspace = lazy(() => import('./memberships/Membe
 const InstitutionAdminOverview = lazy(() => import('./overview/InstitutionAdminOverview.jsx'))
 const CampusManagerOverview = lazy(() => import('./overview/CampusManagerOverview.jsx'))
 const PersonalOverview = lazy(() => import('./overview/PersonalOverview.jsx'))
+const PlatformConsole = lazy(() => import('./platform/PlatformConsole.jsx'))
 import { writeRoute } from './shell/routeState.js'
 import { useRoute } from './shell/useRoute.js'
 import NotificationBell from './shell/NotificationBell.jsx'
@@ -194,7 +195,7 @@ function LoginForm() {
           <>
             <p className="eyebrow mt-4">Campus resource management</p>
             <h1 id="login-title">Welcome to UniSpace</h1>
-            <p className="login-intro">Sign in with your institutional account.</p>
+            <p className="login-intro">Sign in with your UniSpace account.</p>
 
             <form className="login-form" onSubmit={handleSubmit}>
               <div className="login-field">
@@ -238,7 +239,7 @@ function LoginForm() {
             <button className="btn btn-link px-0 mt-3" onClick={() => setShowResetRequest(true)} type="button">
               Forgot password?
             </button>
-            <p className="security-note mb-0">Your institution manages your UniSpace access.</p>
+            <p className="security-note mb-0">Your institution or UniSpace operator manages your access.</p>
           </>
         )}
       </section>
@@ -266,18 +267,25 @@ function Workspace() {
     (membership) => membership.status === 'active',
   )
   const role = activeMembership?.role
-  const navigationGroups = navigationGroupsByRole[role] ?? []
+  const platformOnly = user.is_platform_admin && activeMemberships.length === 0
+  const isPlatformConsole = user.is_platform_admin && (!route.view || route.view === 'platform')
+  const defaultView = user.is_platform_admin ? 'platform' : 'overview'
+  const navigationGroups = isPlatformConsole || platformOnly
+    ? [{ label: 'Platform', items: [{ id: 'platform', label: 'Institutions' }] }]
+    : navigationGroupsByRole[role] ?? []
   const navigation = navigationGroups.flatMap((group) => group.items)
   const allowedViewKey = [...navigation.map((item) => item.id), 'notifications'].join('|')
   const allowedViews = useMemo(() => new Set(allowedViewKey.split('|')), [allowedViewKey])
-  const activeView = route.view && allowedViews.has(route.view) ? route.view : 'overview'
+  const activeView = route.view === 'platform' && user.is_platform_admin
+    ? 'platform'
+    : route.view && allowedViews.has(route.view) ? route.view : defaultView
   const unknownView = role && route.view && !allowedViews.has(route.view) ? route.view : ''
 
   useEffect(() => {
     // Wait until a role is known: a deep link must survive sign-in and the
     // institution landing screen instead of being rewritten too early.
-    if (role && !route.view) writeRoute('overview', {}, { replace: true })
-  }, [role, route.view])
+    if ((role || platformOnly) && !route.view) writeRoute(defaultView, {}, { replace: true })
+  }, [defaultView, platformOnly, role, route.view])
 
   const syncResourceRoute = useCallback((params) => {
     writeRoute('resources', params, { replace: true })
@@ -371,7 +379,7 @@ function Workspace() {
   const userName = [user.first_name, user.last_name].filter(Boolean).join(' ') || user.email
   const shellError = friendlyShellError(error)
 
-  if (activeMemberships.length > 1 && !activeMembership) {
+  if (activeMemberships.length > 1 && !activeMembership && !isPlatformConsole) {
     return (
       <InstitutionLanding
         accountName={user.first_name || user.email}
@@ -417,6 +425,16 @@ function Workspace() {
               {activeMembership.institution.name}
             </span>
           ) : null}
+          {user.is_platform_admin && (
+            <button
+              aria-current={isPlatformConsole ? 'page' : undefined}
+              className={`btn btn-sm ${isPlatformConsole ? 'btn-primary' : 'btn-outline-secondary'}`}
+              onClick={() => navigateTo('platform')}
+              type="button"
+            >
+              Platform console
+            </button>
+          )}
           <NotificationBell
             count={unreadCount}
             isActive={activeView === 'notifications'}
@@ -425,7 +443,7 @@ function Workspace() {
           <SessionMenu
             isSigningOut={isLoggingOut}
             onSignOut={handleLogout}
-            roleLabel={roleLabel(role) || user.email}
+            roleLabel={isPlatformConsole || platformOnly ? 'Platform Admin' : roleLabel(role) || user.email}
             userEmail={user.email}
             userName={userName}
           />
@@ -485,7 +503,8 @@ function Workspace() {
               </div>
             ))}
           </nav>
-          {activeMembership && <div className="role-badge badge">{roleLabel(role)}</div>}
+          {(isPlatformConsole || platformOnly) && <div className="role-badge badge">Platform Admin</div>}
+          {activeMembership && !isPlatformConsole && <div className="role-badge badge">{roleLabel(role)}</div>}
         </aside>
 
         <section className="content workspace-content container-fluid" aria-live="polite">
@@ -517,6 +536,8 @@ function Workspace() {
                 Go to my overview
               </button>
             </>
+          ) : activeView === 'platform' && user.is_platform_admin ? (
+            <PlatformConsole user={user} />
           ) : activeView === 'bookings' && isRequesterRole(role) ? (
             <BookingWorkspace
               initialParams={route.params}

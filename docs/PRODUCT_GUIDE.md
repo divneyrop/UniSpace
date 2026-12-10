@@ -28,6 +28,8 @@ works, and know what happens next.**
   lifecycle actions and event history.
 - Institution invitations, member role administration, campus assignments,
   in-app notifications, and booking activity reports.
+- A platform console for the UniSpace operator to review institutions and
+  activate, suspend, or reactivate them with an audit trail.
 - Password reset and session sign-out flows.
 
 The product currently supports a local institution onboarding and presentation
@@ -42,7 +44,12 @@ deployed or release-certified. See [Release Readiness](RELEASE_READINESS.md).
 | Campus Manager | Manage assigned campus resources and maintenance; review bookings; invite student and lecturer members for assigned campuses; view reports. | Assigned campuses only. |
 | Lecturer | Find resources, check a time, request a booking, follow its status, and manage their own requests. | Own bookings and resources visible in the active institution. |
 | Student | Find resources, check a time, request a booking, follow its status, and manage their own requests. | Own bookings and resources visible in the active institution. |
-| Platform administrator | Bootstrap and administer institution records through the Django admin. | Platform setup. This is distinct from tenant Institution Admin access. |
+| Platform administrator | Review institutions, manage lifecycle, and oversee onboarding in the Platform Console. | Platform-wide setup. Distinct from tenant Institution Admin access. |
+
+Platform Admin accounts are created through a trusted operator process; users
+cannot grant themselves platform access through public signup. The **Open
+Django Admin** link goes to `/admin/`, which requires a separate Django staff
+login even when the operator uses the same email and password.
 
 Every account action is authorized by the backend. Hiding a screen or control in
 the frontend is not the security boundary.
@@ -51,10 +58,11 @@ the frontend is not the security boundary.
 
 ### 1. Prepare an institution
 
-Create and activate an institution, invite its first Institution Admin, then
-configure campuses, each campus timezone, buildings, resource types, features,
-and resources. Add manager memberships and assign them to the campuses they
-manage. The detailed sequence is in the [Onboarding & Operations Guide](ONBOARDING_OPERATIONS.md).
+Provision the institution structure, then activate it from the Platform
+Console after review. Invite its first Institution Admin, then configure
+campuses, each campus timezone, buildings, resource types, features, and
+resources. Add manager memberships and assign them to the campuses they manage.
+The detailed sequence is in the [Onboarding & Operations Guide](ONBOARDING_OPERATIONS.md).
 
 ### 2. Find a space
 

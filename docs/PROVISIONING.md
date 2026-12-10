@@ -171,11 +171,12 @@ campus and building codes and institution-scoped resource-type/feature names.
 ## Activation and access
 
 Provisioning never changes an institution to `active`. After provisioning,
-review the institution and activate it separately through the authorized
-institution lifecycle workflow. The current repository exposes the status
-field through Django Admin; it does not have a tenant-facing activation API.
-Only after that separate activation should the operator invite the first
-Institution Admin. The command itself creates no identity or invitation.
+review the institution in the Platform Console and activate it there through
+the platform-only lifecycle API. That transition is audited. Only after
+activation should the operator invite the first Institution Admin through the
+existing Django Admin invitation action. The command itself creates no identity
+or invitation. `/admin/` uses a separate Django session and does not share the
+UniSpace frontend JWT session.
 
 ## Failure and recovery
 

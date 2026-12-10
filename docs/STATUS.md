@@ -5,18 +5,20 @@
 > (Reviewer / Technical Mentor).
 
 Last Updated: 2026-12-10
-Updated By: Institution provisioning implementation
+Updated By: Platform Console implementation
 Current Branch at Audit: main
 Implementation Baseline at Audit: 680bb94 (custom UniSpace favicon and image assets)
 Overall Project Status: Core local one-off MVP implemented; staging and production release verification remain open
 
-Provisioning update (2026-12-10): Added the additive `provision_institution`
-operator command for structural institution setup, its JSON contract and
-onboarding guide, and focused PostgreSQL tests. The command creates institutions
-as `pending`, keeps campus/building codes optional, and never creates identities
-or booking scenarios. Demo scenario seeding remains planned. The full backend
-suite ran 253 tests: the provisioning tests passed, with two unrelated booking
-API status-code assertions failing; details are recorded under Current Task.
+Platform administration update (2026-12-10): Added the JWT-protected Platform
+Console institution directory and lifecycle actions, with audit events for
+activation/suspension/reactivation. Platform Admin status is included in
+`GET /users/me/`; no public signup path grants it. Django Admin remains at
+`/admin/` with a separate session and `is_staff` gate. The structural
+`provision_institution` command remains additive, creates institutions as
+`pending`, and keeps campus/building codes optional. The frontend production
+build and Django system check passed. No tests were run for the console change.
+The earlier provisioning full-suite result is recorded under Current Task.
 
 ---
 
@@ -73,6 +75,8 @@ Completed:
 - Operator institution provisioning command and structural onboarding JSON
   contract; no schema migration is required. New institutions remain pending
   until separately activated by an authorized operator.
+- Platform Console for global institution status/contact/count review and
+  audited lifecycle transitions, protected by `is_platform_admin`.
 - Institution lifecycle filtering for active tenant context.
 - Campus and campus-assignment management.
 - Building management.
@@ -630,19 +634,20 @@ in the approved ticket.
 
 # 10. CURRENT TASK
 
-Ticket ID: Institution provisioning
-Title: Safe, repeatable operator provisioning of an institution structure
+Ticket ID: Platform administration
+Title: Platform Console for institution oversight and lifecycle management
 
 Status:
-Implemented a schema-versioned JSON provisioning command with dry-run by
-default, explicit `--confirm`, atomic writes, validation, scoped natural keys,
-idempotent reuse, drift rejection, and audit events on apply. No model migration
-was needed. Focused provisioning tests passed (14). The full backend suite ran
-253 tests: 251 passed and two booking API assertions failed on availability
-status codes (`test_availability_enforces_booking_policy_and_noop_amendment_rejected`
-returned 200 instead of 400; `test_invalid_duration_returns_400_even_when_slot_is_occupied`
-returned 409 instead of 400). Provisioning tests passed in that run. Demo
-scenario seeding remains planned.
+Implemented the institution directory and audited lifecycle API for platform
+admins, plus a dedicated frontend console with search, status filters, metrics,
+and confirmation/reason steps. New platform admins land in the console; accounts
+with institutional memberships can switch back to their institution workspace.
+The Django Admin link opens `/admin/` separately and does not share the frontend
+JWT session. Frontend production build and `manage.py check` passed. No test suite
+was run for this change. In the preceding provisioning change, the focused
+provisioning tests passed (14); the 253-test backend run had 251 passing and two
+booking API status-code assertion failures. Structural provisioning is
+documented separately, and demo scenario seeding remains planned.
 
 # 11. PRIOR IMPLEMENTATION AND VERIFICATION RECORD (HISTORICAL)
 

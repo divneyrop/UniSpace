@@ -39,8 +39,11 @@ uses the header on institution-scoped requests.
 
 The backend derives tenant and campus scope from the authenticated
 membership. It does not trust a submitted institution ID as proof of access.
-Platform administration is separate from institution roles; platform bootstrap
-uses Django admin.
+Platform administration is separate from institution roles. The JWT-protected
+Platform Console API grants institution-directory and lifecycle operations
+only to `is_platform_admin` accounts. Django Admin remains a separate
+session-authenticated interface at `/admin/` and independently requires
+`is_staff`; the frontend link does not grant either permission.
 
 ## Booking integrity and time
 

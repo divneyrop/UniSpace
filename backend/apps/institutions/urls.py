@@ -24,8 +24,11 @@ from .views import (
     InstitutionSettingsView,
     CampusListCreateView,
 )
+from .platform_views import PlatformInstitutionListView, PlatformInstitutionStatusView
 
 urlpatterns = [
+    path('platform/institutions/', PlatformInstitutionListView.as_view(), name='platform-institution-list'),
+    path('platform/institutions/<uuid:pk>/status/', PlatformInstitutionStatusView.as_view(), name='platform-institution-status'),
     path(
         'institutions/<uuid:pk>/',
         InstitutionSettingsView.as_view(),

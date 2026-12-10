@@ -18,11 +18,13 @@ Demo users and booking scenarios still require a separate future seeding tool.
    then apply it with `--confirm`. See the provisioning guide for the schema,
    natural keys, and safety behavior.
 4. The command creates the institution as `pending`. After confirming the
-   institutional setup, an authorized platform operator activates it through
-   Django admin. The Institution model uses `pending`, `active`, and
+   institutional setup, an authorized Platform Admin activates it in the
+   Platform Console. The Institution model uses `pending`, `active`, and
    `suspended`; `inactive` applies to campus/building/resource lifecycle.
-5. In Django admin, use **Invite Institution Admin** on the institution
-   record. Enter the first administrator’s email and send the invitation.
+5. In Django Admin, use **Invite Institution Admin** on the institution record.
+   The Platform Console’s **Open Django Admin** link opens `/admin/` in a
+   separate session. Enter the first administrator’s email and send the
+   invitation.
 6. For local mail, retrieve the invitation URL from the backend console and
    open it in the frontend. In a deployed environment this step requires a
    configured production mail backend and a verified frontend base URL.

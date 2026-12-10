@@ -23,8 +23,8 @@ the source of truth when details change.
    `access` and `refresh` tokens.
 2. Send the access token as a Bearer token.
 3. Use `GET /users/me/` to load profile, membership, role, campus assignments,
-   and active institution context. Send `X-Institution-ID` on that request to
-   resolve one membership explicitly.
+   platform-admin status, and active institution context. Send
+   `X-Institution-ID` on that request to resolve one membership explicitly.
 4. If the user has multiple active institution memberships, send
    `X-Institution-ID` on institution-scoped requests. With exactly one active
    membership, the backend can resolve the tenant without it.
@@ -36,6 +36,10 @@ The header selects a context only after the server verifies the caller has an
 active membership in an active institution. It does not grant access. Campus
 Manager endpoints additionally restrict rows and writes to assigned campuses.
 Notifications are user-scoped and do not require `X-Institution-ID`.
+Platform institution routes require `is_platform_admin` and deliberately ignore
+tenant context. The `/admin/` Django Admin link uses Django's separate session
+login and its own `is_staff` permission; a UniSpace JWT alone does not sign into
+Django Admin.
 
 ### Pagination and common query options
 
@@ -78,11 +82,23 @@ group below.
 | `POST /api/v1/auth/token/` | Obtain access and refresh JWTs. | Public; `{ "email", "password" }`; throttled. |
 | `POST /api/v1/auth/token/refresh/` | Rotate/refresh access token. | Refresh-token body (`refresh`). |
 | `POST /api/v1/auth/logout/` | Blacklist the caller’s refresh token. | Authenticated; `{ "refresh" }`; returns 204. |
-| `GET /api/v1/users/me/` | Profile, memberships, campus assignments, selected institution. | Authenticated; optional institution header. |
+| `GET /api/v1/users/me/` | Profile, memberships, campus assignments, selected institution, `is_platform_admin`. | Authenticated; optional institution header. |
 | `POST /api/v1/auth/password-reset/` | Request reset email. | Public; `{ "email" }`; throttled and non-enumerating. |
 | `POST /api/v1/auth/password-reset/confirm/` | Set a new password. | Public; `{ "uid", "token", "new_password" }`; throttled. |
 
 ## Institution, campus, member, and invitation routes
+
+Platform routes are global operations endpoints and are not scoped by
+`X-Institution-ID`:
+
+| Method and path | Purpose | Access / constraints |
+| --- | --- | --- |
+| `GET /api/v1/platform/institutions/` | List institution status, contact, creation date, campus/resource/active-member counts. | Platform Admin only. Optional `status` (`pending`, `active`, `suspended`) and `search` across name/email/phone. |
+| `POST /api/v1/platform/institutions/{id}/status/` | Activate, suspend, or reactivate an institution. | Platform Admin only; body `{ "status": "active|suspended", "reason": "..." }`. Suspension requires a reason; transitions are validated and audited. |
+
+The platform console links to Django Admin at `/admin/`. That page requires a
+separate Django session and staff access; sharing credentials does not create
+single sign-on.
 
 | Method and path | Purpose | Access / constraints |
 | --- | --- | --- |

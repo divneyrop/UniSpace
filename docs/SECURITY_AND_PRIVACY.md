@@ -15,6 +15,15 @@ compliance.
   links are single-use and time-limited.
 - Institution access is resolved from an active membership. Institution and
   Campus Manager querysets are tenant- and campus-scoped on the server.
+- Platform institution directory and lifecycle APIs require the explicit
+  `is_platform_admin` flag and record lifecycle changes as audit events.
+  Django Admin remains separately session-authenticated and requires Django
+  staff permission; a frontend link is not an authorization control.
+- Platform Admin access is provisioned through a trusted operator process;
+  there is no public signup path that can grant platform privileges. A
+  Django-created superuser is also marked as a platform admin by the account
+  manager. Signing into the UniSpace console does not create a Django Admin
+  session; `/admin/` prompts for a separate login.
 - Booking and maintenance transitions run through domain services. The
   PostgreSQL exclusion constraint and transactional resource locking protect
   approved bookings from overlapping writes.
