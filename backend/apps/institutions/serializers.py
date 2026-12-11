@@ -216,6 +216,7 @@ class InstitutionMembershipSummarySerializer(serializers.ModelSerializer):
         return [
             {
                 'id': str(assignment.campus_id),
+                'assignment_id': str(assignment.pk),
                 'name': assignment.campus.name,
                 'status': assignment.campus.status,
             }

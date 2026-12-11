@@ -501,6 +501,20 @@
   gap: 6px;
 }
 
+.membership-campus-assignment-form {
+  display: grid;
+  gap: 12px;
+  padding: 15px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+
+.membership-campus-assignment-form p { margin: 4px 0 0; color: var(--ink-soft); }
+.membership-campus-assignment-list { display: grid; gap: 7px; }
+.membership-campus-assignment-list label { display: flex; align-items: center; gap: 9px; }
+.membership-campus-assignment-list small { margin-left: auto; color: var(--ink-soft); text-transform: capitalize; }
+
 .membership-campus-list {
   display: flex;
   flex-wrap: wrap;
@@ -2266,6 +2280,8 @@
   background: var(--sheet);
   box-shadow: 0 12px 28px rgba(17, 56, 41, 0.12);
 }
+
+.campus-selector-native { min-height: 110px; }
 
 .campus-selector-option {
   padding: 6px 8px;

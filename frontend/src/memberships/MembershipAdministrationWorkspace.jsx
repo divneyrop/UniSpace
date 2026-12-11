@@ -91,6 +91,8 @@ export default function MembershipAdministrationWorkspace({
   const [detailError, setDetailError] = useState('')
   const [auditEvents, setAuditEvents] = useState([])
   const [auditError, setAuditError] = useState('')
+  const [campuses, setCampuses] = useState([])
+  const [selectedCampusIds, setSelectedCampusIds] = useState([])
   const [detailRevision, setDetailRevision] = useState(0)
   const [actionBusy, setActionBusy] = useState(false)
   const [actionError, setActionError] = useState('')
@@ -133,6 +135,7 @@ export default function MembershipAdministrationWorkspace({
       if (detailResult.status === 'fulfilled') {
         setSelectedMembership(detailResult.value.data)
         setSelectedRole(detailResult.value.data.role)
+        setSelectedCampusIds((detailResult.value.data.campus_assignments ?? []).map((campus) => campus.id))
         setDetailError('')
       } else {
         setDetailError(errorMessage(detailResult.reason))
@@ -147,6 +150,17 @@ export default function MembershipAdministrationWorkspace({
     })
     return () => { current = false }
   }, [canManage, detailRevision, institutionId, selectedId])
+
+  useEffect(() => {
+    if (!institutionId || !canManage) return undefined
+    let current = true
+    api.get('campuses/').then(({ data }) => {
+      if (current) setCampuses(data.results ?? data)
+    }).catch(() => {
+      if (current) setCampuses([])
+    })
+    return () => { current = false }
+  }, [canManage, institutionId])
 
   function retryList() {
     setListError('')
@@ -239,6 +253,34 @@ export default function MembershipAdministrationWorkspace({
       ? `Suspend ${selectedMembership.user_email}? They will lose access to this institution immediately.`
       : `Reactivate ${selectedMembership.user_email} and restore their access to this institution?`
     if (window.confirm(message)) performAction(action)
+  }
+
+  async function saveCampusAssignments(event) {
+    event.preventDefault()
+    if (!selectedMembership || selectedMembership.role !== 'campus_manager' || actionBusy) return
+    const existing = selectedMembership.campus_assignments ?? []
+    const existingIds = existing.map((campus) => campus.id)
+    const addIds = selectedCampusIds.filter((id) => !existingIds.includes(id))
+    const remove = existing.filter((campus) => !selectedCampusIds.includes(campus.id))
+    setActionBusy(true)
+    setActionError('')
+    setNotice('')
+    try {
+      for (const campusId of addIds) {
+        await api.post('campus-assignments/', { membership_id: selectedId, campus_id: campusId })
+      }
+      for (const campus of remove) {
+        if (!campus.assignment_id) throw new Error('Assignment identity unavailable. Refresh the membership and retry.')
+        await api.delete(`campus-assignments/${campus.assignment_id}/`)
+      }
+      setNotice('Campus assignments updated.')
+      setDetailLoading(true)
+      setDetailRevision((value) => value + 1)
+    } catch (error) {
+      setActionError(errorMessage(error))
+    } finally {
+      setActionBusy(false)
+    }
   }
 
   if (!institutionId) {
@@ -378,6 +420,35 @@ export default function MembershipAdministrationWorkspace({
                   ) : <strong>No campus assignments</strong>}
                 </div>
               </div>
+
+              {selectedMembership.role === 'campus_manager' && (
+                <form className="membership-campus-assignment-form" onSubmit={saveCampusAssignments}>
+                  <div>
+                    <span className="summary-label">Campus Manager scope</span>
+                    <p>Select the campuses this manager can access. Unchecked campuses will be revoked.</p>
+                  </div>
+                  <div className="membership-campus-assignment-list">
+                    {campuses.map((campus) => (
+                      <label key={campus.id}>
+                        <input
+                          checked={selectedCampusIds.includes(campus.id)}
+                          disabled={actionBusy || (campus.status !== 'active' && !selectedCampusIds.includes(campus.id))}
+                          onChange={(event) => setSelectedCampusIds((current) => event.target.checked
+                            ? [...current, campus.id]
+                            : current.filter((id) => id !== campus.id))}
+                          type="checkbox"
+                        />
+                        <span>{campus.name}</span>
+                        {campus.status !== 'active' && <small>{campus.status}</small>}
+                      </label>
+                    ))}
+                  </div>
+                  <button className="btn btn-primary btn-sm" disabled={actionBusy || selectedMembership.status !== 'active'} type="submit">
+                    {actionBusy ? 'Saving…' : 'Save campus access'}
+                  </button>
+                  {selectedMembership.status !== 'active' && <small>Reactivate this membership before changing campus access.</small>}
+                </form>
+              )}
 
               <div className="membership-actions">
                 <form className="membership-role-form" onSubmit={changeRole}>

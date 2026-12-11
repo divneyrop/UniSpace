@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import api from '../api/client.js'
 import { canManageCampusResources, roleLabel } from '../auth/roles.js'
 import AccessNotice from '../shell/AccessNotice.jsx'
@@ -55,80 +55,25 @@ function deliveryStatusLabel(status) {
 }
 
 function CampusSelector({ campuses, id, label, onChange, required, value }) {
-  const [open, setOpen] = useState(false)
-  const [announcement, setAnnouncement] = useState('')
-  const buttonRef = useRef(null)
-  const listRef = useRef(null)
-
-  useEffect(() => {
-    if (!open) return undefined
-    function closeOnEscape(event) {
-      if (event.key === 'Escape') {
-        setOpen(false)
-        buttonRef.current?.focus()
-      }
-    }
-    document.addEventListener('keydown', closeOnEscape)
-    listRef.current?.focus()
-    return () => document.removeEventListener('keydown', closeOnEscape)
-  }, [open])
-
-  function toggleCampus(campusId) {
-    const next = value.includes(campusId)
-      ? value.filter((item) => item !== campusId)
-      : [...value, campusId]
-    onChange(next)
-    setAnnouncement(`${next.length} campus${next.length === 1 ? '' : 'es'} selected`)
-  }
-
   return (
-    <div className="campus-selector" aria-labelledby={`${id}-label`}>
-      <span className="campus-selector-label" id={`${id}-label`}>{label}</span>
-      <button
-        aria-expanded={open}
-        aria-haspopup="listbox"
-        className="campus-selector-button"
-        onClick={() => setOpen((current) => !current)}
-        ref={buttonRef}
-        type="button"
+    <label className="campus-selector" htmlFor={id}>
+      <span className="campus-selector-label">{label}</span>
+      <select
+        className="form-select campus-selector-native"
+        id={id}
+        multiple
+        onChange={(event) => onChange(Array.from(event.target.selectedOptions, (option) => option.value))}
+        required={required}
+        size={Math.min(Math.max(campuses.length, 3), 6)}
+        value={value}
       >
-        {value.length} selected
-      </button>
-      <span aria-live="polite" className="campus-selector-live" role="status">
-        {announcement}
-      </span>
-      {open && (
-        <ul
-          aria-label={label}
-          aria-multiselectable="true"
-          className="campus-selector-list"
-          ref={listRef}
-          role="listbox"
-          tabIndex={-1}
-        >
-          {campuses.map((campus) => (
-            <li
-              aria-selected={value.includes(campus.id)}
-              className="campus-selector-option"
-              key={campus.id}
-              role="option"
-            >
-              <label>
-                <input
-                  checked={value.includes(campus.id)}
-                  onChange={() => toggleCampus(campus.id)}
-                  type="checkbox"
-                />
-                <span>{campus.name}</span>
-              </label>
-            </li>
-          ))}
-        </ul>
-      )}
+        {campuses.map((campus) => <option key={campus.id} value={campus.id}>{campus.name}</option>)}
+      </select>
+      <small>Select one or more campuses. Use Ctrl or Command to select multiple.</small>
       {required && value.length === 0 && (
         <small className="text-danger" role="alert">Select at least one campus.</small>
       )}
-    </div>
+    </label>
   )
 }
 
@@ -148,7 +93,7 @@ export default function InvitationManagementPanel({ institutionId, role }) {
       api.get('campuses/'),
       api.get('invitations/'),
     ])
-    setCampuses(getResults(campusResponse.data))
+    setCampuses(getResults(campusResponse.data).filter((campus) => campus.status === 'active'))
     setInvitations(getResults(invitationResponse.data))
   }
 
@@ -157,7 +102,7 @@ export default function InvitationManagementPanel({ institutionId, role }) {
     Promise.all([api.get('campuses/'), api.get('invitations/')])
       .then(([campusResponse, invitationResponse]) => {
         if (!cancelled) {
-          setCampuses(getResults(campusResponse.data))
+          setCampuses(getResults(campusResponse.data).filter((campus) => campus.status === 'active'))
           setInvitations(getResults(invitationResponse.data))
           setIsLoading(false)
         }
