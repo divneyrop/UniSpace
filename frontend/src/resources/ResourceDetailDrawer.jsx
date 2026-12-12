@@ -250,10 +250,13 @@ export default function ResourceDetailDrawer({
                   ) : (
                     <>
                       {result.blocked_by?.includes('booking') && result.blocked_by?.includes('maintenance')
-                        ? 'This resource is not available for that interval because of a booking and scheduled maintenance.'
+                        ? 'This resource is not available for that interval because of an existing booking and scheduled maintenance.'
                         : result.blocked_by?.includes('maintenance')
                           ? 'This resource is not available for that interval due to scheduled maintenance.'
-                          : 'This resource is not available for that interval because it is booked.'}
+                          : 'This resource is already booked during that interval.'}
+                      {result.blockers?.filter((blocker) => blocker.type === 'booking').map((blocker) => (
+                        ` The booking runs ${formatCampusDateTime(blocker.start_at, timezone)}–${formatCampusDateTime(blocker.end_at, timezone)}.`
+                      ))}
                       {result.blockers?.filter((blocker) => blocker.type === 'maintenance').map((blocker) => (
                         ` ${blocker.reason} (scheduled ${formatCampusDateTime(blocker.start_at, timezone)}–${formatCampusDateTime(blocker.end_at, timezone)}).`
                       ))}

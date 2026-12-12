@@ -463,6 +463,11 @@ class BookingAvailabilityView(APIView):
             if attempt == 0:
                 if bookings:
                     blocked_by.add('booking')
+                    blockers.extend({
+                        'type': 'booking',
+                        'start_at': booking_start,
+                        'end_at': booking_end,
+                    } for booking_start, booking_end in bookings)
                 if maintenance:
                     blocked_by.add('maintenance')
                     blockers.extend({
