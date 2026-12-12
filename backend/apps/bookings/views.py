@@ -421,23 +421,24 @@ class BookingAvailabilityView(APIView):
             _scoped_resource_queryset(membership),
             pk=serializer.validated_data['resource_id'],
         )
+        available = _run_booking_service(
+            lambda: check_resource_availability(
+                actor=request.user,
+                requester_membership_id=membership.pk,
+                resource_id=resource.pk,
+                start_at=serializer.validated_data['start_at'],
+                end_at=serializer.validated_data['end_at'],
+            )
+        )
+        if available:
+            return Response({'available': True, 'blocked_by': [], 'next_available_at': None})
+
         start_at = parse_campus_datetime(
             serializer.validated_data['start_at'], resource.building.campus, 'start_at'
         )
         end_at = parse_campus_datetime(
             serializer.validated_data['end_at'], resource.building.campus, 'end_at'
         )
-        available = _run_booking_service(
-            lambda: check_resource_availability(
-                actor=request.user,
-                requester_membership_id=membership.pk,
-                resource_id=resource.pk,
-                start_at=start_at,
-                end_at=end_at,
-            )
-        )
-        if available:
-            return Response({'available': True, 'blocked_by': [], 'next_available_at': None})
 
         duration = end_at - start_at
         candidate = start_at
