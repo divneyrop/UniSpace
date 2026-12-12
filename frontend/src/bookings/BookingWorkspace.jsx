@@ -18,6 +18,25 @@ function messageFor(error) {
   return error.response ? 'The booking could not be completed. Please try again.' : 'Could not reach UniSpace. Check that the backend is running.'
 }
 
+function availabilityMessage(data, timezone) {
+  const blockers = data.blockers ?? []
+  const maintenance = blockers.filter((item) => item.type === 'maintenance')
+  const bookings = blockers.filter((item) => item.type === 'booking')
+  let message = data.blocked_by?.includes('maintenance')
+    ? 'This resource is not available for that interval due to scheduled maintenance.'
+    : 'This resource is already booked during that interval.'
+  if (maintenance.length) {
+    message += maintenance.map((item) => ` ${item.reason} (scheduled ${formatCampusDateTime(item.start_at, timezone)}–${formatCampusDateTime(item.end_at, timezone)}).`).join('')
+  }
+  if (bookings.length) {
+    message += bookings.map((item) => ` A booking runs ${formatCampusDateTime(item.start_at, timezone)}–${formatCampusDateTime(item.end_at, timezone)}.`).join('')
+  }
+  message += data.next_available_at
+    ? ` Next available for the same duration from ${formatCampusDateTime(data.next_available_at, timezone)}.`
+    : ' Choose another time; the next available window could not be determined.'
+  return message
+}
+
 async function getAll(endpoint, params) {
   let response = await api.get(endpoint, { params })
   const rows = []
@@ -205,7 +224,7 @@ export default function BookingWorkspace({ initialParams = {}, institutionId }) 
         params: { resource_id: resourceId, start_at: interval.startAt, end_at: interval.endAt },
       })
       setAvailable(Boolean(data.available))
-      if (!data.available) setFormError('This resource is not available for that interval. Choose another time.')
+      if (!data.available) setFormError(availabilityMessage(data, location.timezone))
     } catch (error) {
       setFormError(messageFor(error))
     } finally {
