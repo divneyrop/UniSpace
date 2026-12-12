@@ -250,13 +250,16 @@ export default function ResourceDetailDrawer({
                   ) : (
                     <>
                       {result.blocked_by?.includes('booking') && result.blocked_by?.includes('maintenance')
-                        ? 'A booking and maintenance block overlap your selected time.'
+                        ? 'This resource is not available for that interval because of a booking and scheduled maintenance.'
                         : result.blocked_by?.includes('maintenance')
-                          ? 'This resource is under maintenance during your selected time.'
-                          : 'This resource is booked during your selected time.'}
+                          ? 'This resource is not available for that interval due to scheduled maintenance.'
+                          : 'This resource is not available for that interval because it is booked.'}
+                      {result.blockers?.filter((blocker) => blocker.type === 'maintenance').map((blocker) => (
+                        ` ${blocker.reason} (scheduled ${formatCampusDateTime(blocker.start_at, timezone)}–${formatCampusDateTime(blocker.end_at, timezone)}).`
+                      ))}
                       {result.next_available_at
                         ? ` Next available for the same duration from ${formatCampusDateTime(result.next_available_at, timezone)}.`
-                        : ' No next available time could be determined.'}
+                        : ' Choose another time; the next available window could not be determined.'}
                     </>
                   )}
                   {' '}UniSpace checks conflicts again when you request and when a manager approves.

@@ -431,7 +431,12 @@ class BookingAvailabilityView(APIView):
             )
         )
         if available:
-            return Response({'available': True, 'blocked_by': [], 'next_available_at': None})
+            return Response({
+                'available': True,
+                'blocked_by': [],
+                'blockers': [],
+                'next_available_at': None,
+            })
 
         start_at = parse_campus_datetime(
             serializer.validated_data['start_at'], resource.building.campus, 'start_at'
@@ -443,21 +448,29 @@ class BookingAvailabilityView(APIView):
         duration = end_at - start_at
         candidate = start_at
         blocked_by = set()
+        blockers = []
         for attempt in range(1000):
             candidate_end = candidate + duration
             bookings = list(Booking.objects.filter(
                 resource=resource, status=Booking.Status.APPROVED,
                 start_at__lt=candidate_end, end_at__gt=candidate,
             ).values_list('start_at', 'end_at'))
-            maintenance = list(MaintenanceRecord.objects.filter(
+            maintenance_records = list(MaintenanceRecord.objects.filter(
                 resource=resource, status__in=MaintenanceRecord.BLOCKING_STATUSES,
                 start_at__lt=candidate_end, end_at__gt=candidate,
-            ).values_list('start_at', 'end_at'))
+            ).values('issue', 'start_at', 'end_at'))
+            maintenance = [(item['start_at'], item['end_at']) for item in maintenance_records]
             if attempt == 0:
                 if bookings:
                     blocked_by.add('booking')
                 if maintenance:
                     blocked_by.add('maintenance')
+                    blockers.extend({
+                        'type': 'maintenance',
+                        'reason': item['issue'],
+                        'start_at': item['start_at'],
+                        'end_at': item['end_at'],
+                    } for item in maintenance_records)
             conflicts = bookings + maintenance
             if not conflicts:
                 break
@@ -467,6 +480,7 @@ class BookingAvailabilityView(APIView):
         return Response({
             'available': False,
             'blocked_by': sorted(blocked_by),
+            'blockers': blockers,
             'next_available_at': candidate,
         })
 
