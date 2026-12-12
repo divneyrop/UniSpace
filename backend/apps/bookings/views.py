@@ -1,4 +1,5 @@
 from django.shortcuts import get_object_or_404
+from datetime import timedelta
 from django_filters import rest_framework as filters
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import generics
@@ -20,6 +21,7 @@ from apps.institutions.models import (
     MembershipCampus,
 )
 from apps.institutions.permissions import get_active_membership
+from apps.institutions.timezones import parse_campus_datetime
 from apps.resources.models import Resource
 
 from .exceptions import (
@@ -419,16 +421,53 @@ class BookingAvailabilityView(APIView):
             _scoped_resource_queryset(membership),
             pk=serializer.validated_data['resource_id'],
         )
+        start_at = parse_campus_datetime(
+            serializer.validated_data['start_at'], resource.building.campus, 'start_at'
+        )
+        end_at = parse_campus_datetime(
+            serializer.validated_data['end_at'], resource.building.campus, 'end_at'
+        )
         available = _run_booking_service(
             lambda: check_resource_availability(
                 actor=request.user,
                 requester_membership_id=membership.pk,
                 resource_id=resource.pk,
-                start_at=serializer.validated_data['start_at'],
-                end_at=serializer.validated_data['end_at'],
+                start_at=start_at,
+                end_at=end_at,
             )
         )
-        return Response({'available': available})
+        if available:
+            return Response({'available': True, 'blocked_by': [], 'next_available_at': None})
+
+        duration = end_at - start_at
+        candidate = start_at
+        blocked_by = set()
+        for attempt in range(1000):
+            candidate_end = candidate + duration
+            bookings = list(Booking.objects.filter(
+                resource=resource, status=Booking.Status.APPROVED,
+                start_at__lt=candidate_end, end_at__gt=candidate,
+            ).values_list('start_at', 'end_at'))
+            maintenance = list(MaintenanceRecord.objects.filter(
+                resource=resource, status__in=MaintenanceRecord.BLOCKING_STATUSES,
+                start_at__lt=candidate_end, end_at__gt=candidate,
+            ).values_list('start_at', 'end_at'))
+            if attempt == 0:
+                if bookings:
+                    blocked_by.add('booking')
+                if maintenance:
+                    blocked_by.add('maintenance')
+            conflicts = bookings + maintenance
+            if not conflicts:
+                break
+            candidate = max(end for _, end in conflicts)
+        else:
+            candidate = None
+        return Response({
+            'available': False,
+            'blocked_by': sorted(blocked_by),
+            'next_available_at': candidate,
+        })
 
 
 class CanManageMaintenance(BasePermission):

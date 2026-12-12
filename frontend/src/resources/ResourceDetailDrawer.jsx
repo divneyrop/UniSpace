@@ -3,6 +3,7 @@ import api from '../api/client.js'
 import { useDialogA11y } from '../hooks/useDialogA11y.js'
 import {
   campusLocalInputToIso,
+  formatCampusDateTime,
   formatCampusZoneLabel,
   hasConfiguredTimezone,
 } from '../utils/campusTime.js'
@@ -89,7 +90,7 @@ export default function ResourceDetailDrawer({
       const { data } = await api.get('bookings/availability/', {
         params: { resource_id: resourceId, start_at: startAt, end_at: endAt },
       })
-      setResult(Boolean(data.available))
+      setResult(data)
     } catch (error) {
       setSlotError(resourceErrorMessage(error, 'Could not check this slot.'))
     } finally {
@@ -243,11 +244,22 @@ export default function ResourceDetailDrawer({
               )}
               {slotError && <p className="field-error" role="alert">{slotError}</p>}
               {result !== null && (
-                <p className={`resource-slot-result ${result ? 'is-free' : 'is-blocked'}`} role="status">
-                  {result
-                    ? 'Available for this window.'
-                    : 'Blocked by an approved booking or a maintenance block.'}
-                  {' '}UniSpace checks conflicts again at booking and approval.
+                <p className={`resource-slot-result ${result.available ? 'is-free' : 'is-blocked'}`} role="status">
+                  {result.available ? (
+                    'Available for your selected time.'
+                  ) : (
+                    <>
+                      {result.blocked_by?.includes('booking') && result.blocked_by?.includes('maintenance')
+                        ? 'A booking and maintenance block overlap your selected time.'
+                        : result.blocked_by?.includes('maintenance')
+                          ? 'This resource is under maintenance during your selected time.'
+                          : 'This resource is booked during your selected time.'}
+                      {result.next_available_at
+                        ? ` Next available for the same duration from ${formatCampusDateTime(result.next_available_at, timezone)}.`
+                        : ' No next available time could be determined.'}
+                    </>
+                  )}
+                  {' '}UniSpace checks conflicts again when you request and when a manager approves.
                 </p>
               )}
             </section>
